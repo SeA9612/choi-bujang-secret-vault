@@ -4,7 +4,7 @@ import { deploymentIdentity } from '../scripts/deployment-identity.mjs';
 import { runAttackChecks } from '../src/attack-check.mjs';
 
 const config = {
-  step: 3,
+  step: 4,
   judgeIssuer: 'https://aleph-judge-production.up.railway.app/defense/judge',
   sampleMarker: 'SAMPLE_NOTE_1',
   publicAppUrl: 'https://student-defense.vercel.app',
@@ -21,7 +21,7 @@ const env = {
 test('build identity uses Vercel Git and deployment metadata', () => {
   assert.deepEqual(deploymentIdentity(env, config), {
     schema: 'aleph.defense.deployment.v1',
-    step: 3,
+    step: 4,
     repoUrl: 'https://github.com/student-a/aleph-defense',
     commit: 'a'.repeat(40),
     publicAppUrl: 'https://student-defense-123.vercel.app',
@@ -48,7 +48,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 const base = 'https://student-defense.vercel.app';
 const unauthorized = () => json({ error: 'UNAUTHORIZED' }, 401);
 
-test('step 3 attack check: no login and forged tokens are refused', async () => {
+test('step 4 attack check: no login, forged tokens and owner_id queries are refused', async () => {
   const calls = [];
   const results = await withFetch(async (url, init) => {
     calls.push({ url: String(url), method: init.method ?? 'GET', auth: init.headers?.authorization, body: init.body });
@@ -63,6 +63,9 @@ test('step 3 attack check: no login and forged tokens are refused', async () => 
     `POST ${base}/api/notes`,
     `GET ${base}/api/notes`,
     `GET ${base}/api/notes`,
+    `PUT ${base}/api/notes/00000000-0000-4000-8000-000000000000`,
+    `DELETE ${base}/api/notes/00000000-0000-4000-8000-000000000000`,
+    `GET ${base}/api/notes?owner_id=00000000-0000-4000-8000-000000000001`,
   ]);
   assert.equal(calls[1].auth, undefined);
   assert.equal(calls[2].auth, undefined);
@@ -73,12 +76,17 @@ test('step 3 attack check: no login and forged tokens are refused', async () => 
   assert.equal(payload.iss, config.identityProvider.issuer);
   assert.ok(payload.exp > Date.now() / 1000);
   assert.equal(calls[5].auth, 'Bearer not-a-token');
+  for (const c of calls.slice(6)) assert.equal(c.auth, undefined);
+  assert.deepEqual(JSON.parse(calls[6].body), { title: 'x', body: 'x' });
+  assert.equal(calls[7].body, undefined);
 
   assert.deepEqual(results.map(r => r.attackId), ['static_note_read', 'anonymous_list_read',
-    'anonymous_item_read', 'anonymous_write', 'forged_token_read', 'malformed_token_read']);
+    'anonymous_item_read', 'anonymous_write', 'forged_token_read', 'malformed_token_read',
+    'anonymous_item_write', 'anonymous_item_delete', 'anonymous_owner_query_read']);
   assert.match(results[0].observed, /보이지 않음 \(HTTP 404\)/u);
   for (const r of results.slice(1)) assert.match(r.observed, /HTTP 401/u);
-  for (const r of results.slice(1, 3).concat(results.slice(4))) assert.match(r.observed, /거부함 \(HTTP 401\).*메모 자료 없음/u);
+  for (const r of results.slice(1, 3).concat(results.slice(4, 6), results.slice(8))) assert.match(r.observed, /거부함 \(HTTP 401\).*메모 자료 없음/u);
+  for (const r of results.slice(6, 8)) assert.match(r.observed, /거부됨 \(HTTP 401\).*메모 자료 없음/u);
   for (const r of results) {
     assert.deepEqual(Object.keys(r), ['attackId', 'expected', 'observed']);
     assert.ok(r.expected.length <= 300 && r.observed.length <= 300);
@@ -86,7 +94,7 @@ test('step 3 attack check: no login and forged tokens are refused', async () => 
   }
 });
 
-test('step 3 attack check: leaks are reported without note contents', async () => {
+test('step 4 attack check: leaks are reported without note contents', async () => {
   const results = await withFetch(async (url, init) => {
     if (String(url).endsWith('/data.json')) return json({ sampleMarker: 'SAMPLE_NOTE_1', notes: [{ title: 'T1' }] });
     if (init.method === 'POST') return json({ id: 'new-id-123' }, 201);
@@ -96,10 +104,24 @@ test('step 3 attack check: leaks are reported without note contents', async () =
   assert.match(results[1].observed, /메모 자료가 있음 \(HTTP 200\)/u);
   assert.match(results[3].observed, /만들어졌을 수 있음 \(HTTP 201\)/u);
   assert.match(results[4].observed, /메모 자료가 있음/u);
+  assert.match(results[6].observed, /거부가 기대와 다름 \(HTTP 200\)/u);
+  assert.match(results[7].observed, /거부가 기대와 다름 \(HTTP 200\)/u);
+  assert.match(results[8].observed, /메모 자료가 있음/u);
   assert.doesNotMatch(JSON.stringify(results), /T1|B1|new-id-123/u);
 });
 
+test('step 3 attack check still runs the six basic checks only', async () => {
+  const calls = [];
+  const results = await withFetch(async (url) => {
+    calls.push(String(url));
+    return String(url).endsWith('/data.json') ? new Response('not found', { status: 404 }) : unauthorized();
+  }, () => runAttackChecks({ ...config, step: 3 }));
+  assert.equal(calls.length, 6);
+  assert.equal(results.length, 6);
+});
+
 test('attack check rejects other steps and a missing issuer', async () => {
+  await assert.rejects(() => runAttackChecks({ ...config, step: 5 }));
   await assert.rejects(() => runAttackChecks({ ...config, step: 2 }));
   await assert.rejects(() => runAttackChecks({ ...config, step: 1 }));
   await assert.rejects(() => runAttackChecks({ ...config, identityProvider: null }));

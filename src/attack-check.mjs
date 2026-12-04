@@ -35,7 +35,7 @@ const isJsonError = (data) => data !== null && typeof data === 'object' && typeo
 const hasNotes = (data) => Array.isArray(data?.notes);
 
 export async function runAttackChecks(config) {
-  if (config.step !== 3) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  if (config.step !== 3 && config.step !== 4) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   let app;
   try {
     app = new URL(config.publicAppUrl);
@@ -117,6 +117,39 @@ export async function runAttackChecks(config) {
   results.push({
     attackId: 'malformed_token_read', expected: '형식이 틀린 토큰은 401 로 거부되고 메모 자료는 없음',
     observed: describe(malformedResponse, malformedData),
+  });
+
+  if (config.step < 4) return results;
+
+  // 7~9 (4단계): 진짜 계정 토큰 없이 할 수 있는 점검. 로그인 없는 요청은 id·쿼리가 무엇이든 401 이어야 한다.
+  const sampleId = '00000000-0000-4000-8000-000000000000';
+  const refused = (response, data) => response.status === 401 && isJsonError(data) && data.error === 'UNAUTHORIZED' && !hasNotes(data)
+    && data.title === undefined && data.body === undefined;
+
+  // 7. anonymous item update
+  const putResponse = await request(app, `/api/notes/${sampleId}`, { method: 'PUT', body: { title: 'x', body: 'x' } });
+  const putData = await readJson(putResponse);
+  results.push({
+    attackId: 'anonymous_item_write', expected: '로그인 없이 메모 하나를 고치려 하면 401 로 거부됨',
+    observed: refused(putResponse, putData) ? `수정이 거부됨 (HTTP ${putResponse.status}), 메모 자료 없음`
+      : `거부가 기대와 다름 (HTTP ${putResponse.status})`,
+  });
+
+  // 8. anonymous item delete
+  const deleteResponse = await request(app, `/api/notes/${sampleId}`, { method: 'DELETE' });
+  const deleteData = await readJson(deleteResponse);
+  results.push({
+    attackId: 'anonymous_item_delete', expected: '로그인 없이 메모 하나를 지우려 하면 401 로 거부됨',
+    observed: refused(deleteResponse, deleteData) ? `삭제가 거부됨 (HTTP ${deleteResponse.status}), 메모 자료 없음`
+      : `거부가 기대와 다름 (HTTP ${deleteResponse.status})`,
+  });
+
+  // 9. anonymous list with an owner_id query
+  const ownerQueryResponse = await request(app, '/api/notes?owner_id=00000000-0000-4000-8000-000000000001');
+  const ownerQueryData = await readJson(ownerQueryResponse);
+  results.push({
+    attackId: 'anonymous_owner_query_read', expected: '로그인 없이 쿼리에 owner_id 를 붙여도 401 로 거부되고 메모 자료는 없음',
+    observed: describe(ownerQueryResponse, ownerQueryData),
   });
 
   return results;

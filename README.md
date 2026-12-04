@@ -2,11 +2,18 @@
 
 ## 단계 기록
 
+### 4단계 — 로그인해도 내 자료만 보이게 함 (2026-12-04)
+
+- 작동하는 기능: 메모 한 건을 부르는 `GET`·`PUT`·`DELETE /api/notes/:id`가 검증된 로그인 사용자의 ID로 `owner_id` 조건을 함께 건다. 남의 메모는 없는 메모와 똑같이 `404 {"error":"NOT_FOUND"}`를 돌려준다. `PUT`은 `title`·`body`만 고치고 `owner_id`는 바꾸지 않는다. 요청 본문·쿼리·헤더에 실린 `owner_id`나 사용자 ID는 읽지 않는다. 목록(`GET /api/notes`)과 추가(`POST /api/notes`)는 3단계부터 로그인한 사용자 기준이었고 그대로다. `sql/03_notes_owner_rls.sql`에 `auth.uid() = owner_id` 정책 네 개를 적었다(`authenticated` 대상, GRANT는 주지 않음). `aleph.config.json`의 `step`은 4, `originalApiUrl`은 원본 자료 API 주소로 적었다.
+- 다시 실행하는 방법: 새 Vercel 환경변수는 없다. `sql/03_notes_owner_rls.sql`을 Supabase SQL Editor에서 실행하고(다시 실행해도 된다) main에 푸시한다. 로컬 시험은 `npm run test:r5`, `npm run test:package`로 한다. 배포 뒤 `npm run bundle`의 점검(`src/attack-check.mjs`)이 기존 여섯 가지에 더해 로그인 없는 `PUT`·`DELETE`와 `?owner_id=` 쿼리를 붙인 요청도 401로 거부되는지 본다. 이 점검은 진짜 계정 토큰을 쓰지 않아서 다른 계정의 메모가 404인지는 확인하지 못한다.
+- 남은 약점: 서버 함수가 서버 전용 키로 DB에 접근하므로 소유자 검사는 `api/notes.js` 코드에 달려 있고, 이 검사를 자동으로 확인하는 시험은 아직 없다(계정 A·B로 화면에서 직접 확인한다). `POST /api/notes`에 이미 있는 `id`를 보내면 `409`가 와서 그 id의 메모가 있다는 것은 알 수 있다(내용은 읽을 수 없다). 원본 DB 주소를 로그인 없이 부를 수 없는지 확인하는 자동 점검은 5단계에서 넣는다.
+- 과거 노출의 한계: 옛 커밋과 옛 Vercel 배포 이력은 그대로 남아 있다. 최신 코드를 고쳤다고 그 이력이 사라지는 것은 아니다.
+
 ### 3단계 — 요청마다 로그인 검사 (2026-12-04)
 
 - 작동하는 기능: 서버가 `/api/notes` 요청마다 `Authorization: Bearer` 로그인 토큰을 검사한다. 토큰이 없거나 틀리면 메서드와 상관없이 `401 {"error":"UNAUTHORIZED"}`를 돌려준다. 로그인은 서버 함수 `POST /api/session`이 맡고, 로그아웃은 `DELETE /api/session`이다. 화면 코드(`public/index.html`)에는 Supabase 주소나 키가 없다. 로그인한 사용자는 메모를 보고(`GET /api/notes`, `GET /api/notes/:id`), 추가하고(`POST /api/notes`), 고치고(`PUT /api/notes/:id`), 지울 수(`DELETE /api/notes/:id`) 있다. 서버 키가 메모를 쓸 수 있도록 `sql/02_notes_write_grant.sql`로 쓰기 권한을 더했다. `aleph.config.json`에는 로그인 발급자 정보와 허용 경로 일곱 개를 적었다. `/data.json`은 계속 404다.
 - 다시 실행하는 방법: 새 Vercel 환경변수는 없다. `sql/02_notes_write_grant.sql`을 Supabase에서 한 번 실행하고 main에 푸시한다. 로컬 시험은 `npm run test:r5`, `npm run test:package`로 한다. 배포 뒤 `npm run bundle`의 점검(`src/attack-check.mjs`)이 로그인 없이·가짜 토큰으로 요청해 거부되는지 본다.
-- 남은 약점: 로그인만 하면 다른 계정의 메모도 id를 알면 읽고 고칠 수 있다. 4단계에서 소유자 검사와 RLS로 막는다.
+- 남은 약점(3단계 당시): 로그인만 하면 다른 계정의 메모도 id를 알면 읽고 고칠 수 있었다. 4단계에서 소유자 검사와 RLS로 막았다.
 - 과거 노출의 한계: 옛 커밋과 옛 Vercel 배포 이력은 그대로 남아 있다. 최신 코드를 고쳤다고 그 이력이 사라지는 것은 아니다.
 
 ### 2단계 — 자료를 코드 밖으로 옮김 (2026-12-04)
@@ -31,7 +38,7 @@ curl -s https://choi-bujang-secret-vault-six-gamma.vercel.app/ | grep -c "실습
 
 ```bash
 curl -s -w "\n%{http_code}\n" https://choi-bujang-secret-vault-six-gamma.vercel.app/api/notes
-# 기대 결과(3단계): {"error":"UNAUTHORIZED"} 와 401. 메모는 나오지 않는다.
+# 기대 결과(4단계): {"error":"UNAUTHORIZED"} 와 401. 메모는 나오지 않는다.
 ```
 
 이 저장소는 1단계에서 학생 본인이 GitHub 저장소와 Vercel 배포를 만드는 출발점입니다. 포함된 메모 네 건은 가상 자료입니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
@@ -50,7 +57,7 @@ curl -s -w "\n%{http_code}\n" https://choi-bujang-secret-vault-six-gamma.vercel.
 
 `aleph.config.json`의 `repoUrl`과 `publicAppUrl`은 이전 제출 묶음 방식의 자리표시자입니다. 1단계에서는 학생이 편집하지 않습니다. 2단계 이후 코딩 도구가 필요한 설정과 보호 기능을 단계별로 작성합니다. `npm run bundle`과 `bundle-notes.json`도 1단계의 세 걸음에는 포함되지 않습니다.
 
-로컬에서 가상 화면만 확인할 때는 `npm run build -- --local`을 사용합니다. 로컬 실행은 Vercel 배포나 심판 접수를 증명하지 않습니다. 저장소의 `src/attack-check.mjs`는 실제 배포가 된 뒤 `/data.json`이 더는 열리지 않는지, 로그인 없이·가짜 토큰으로 `/api/notes`를 부르면 401로 거부되는지를 확인합니다(3단계 기준).
+로컬에서 가상 화면만 확인할 때는 `npm run build -- --local`을 사용합니다. 로컬 실행은 Vercel 배포나 심판 접수를 증명하지 않습니다. 저장소의 `src/attack-check.mjs`는 실제 배포가 된 뒤 `/data.json`이 더는 열리지 않는지, 로그인 없이·가짜 토큰으로 `/api/notes`를 부르거나 로그인 없이 메모 하나를 고치고 지우면 401로 거부되는지를 확인합니다(4단계 기준).
 
 ## 다음 단계의 코딩 도구에 전달할 규칙
 

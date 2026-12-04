@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { createLoginVerifier } from '../src/verify-login.mjs';
 
-// 3단계: 로그인한 사용자만 메모를 읽고 쓴다.
+// 4단계: 로그인한 사용자는 자기 메모만 읽고 쓴다.
 // - 누가 요청했는지는 createLoginVerifier가 검증한 결과의 userId만 믿는다.
 //   요청 본문·쿼리·헤더에 실린 userId/owner_id/role 같은 값은 읽지 않는다.
 // - 로그인 확인이 어떤 메서드 판정·DB 접근보다 먼저다. 로그인 없는 요청은 항상 401.
@@ -144,11 +144,11 @@ export default async function handler(request, response) {
       return fail(response, 405, 'METHOD_NOT_ALLOWED');
     }
 
-    // id 단위 요청. 이번(3단계)에는 소유자 검사를 하지 않는다.
-    // 과제 지침상 소유자(owner_id = userId) 검사는 4단계에서 추가한다.
+    // id 단위 요청. 4단계: 모든 조회·수정·삭제에 owner_id = userId(검증된 로그인 사용자) 조건을 건다.
+    // 남의 메모는 없는 메모와 똑같이 404 NOT_FOUND 로 답해서, 메모가 있는지조차 알려 주지 않는다.
     if (request.method === 'GET') {
       const { data, error } = await db.from('notes').select('id,title,body')
-        .eq('id', id).maybeSingle();
+        .eq('id', id).eq('owner_id', userId).maybeSingle();
       if (error) return fail(response, 502, 'UPSTREAM_ERROR');
       if (!data) return fail(response, 404, 'NOT_FOUND');
       return send(response, 200, pick(data));
@@ -156,17 +156,17 @@ export default async function handler(request, response) {
     if (request.method === 'PUT') {
       const input = readNoteInput(readBody(request));
       if (!input) return fail(response, 400, 'INVALID_INPUT');
-      // owner_id는 바꾸지 않는다.
+      // title·body 만 고친다. owner_id 는 바꾸지 않고 요청에 실린 값도 읽지 않는다.
       const { data, error } = await db.from('notes')
         .update({ title: input.title, body: input.body })
-        .eq('id', id).select('id,title,body').maybeSingle();
+        .eq('id', id).eq('owner_id', userId).select('id,title,body').maybeSingle();
       if (error) return fail(response, 502, 'UPSTREAM_ERROR');
       if (!data) return fail(response, 404, 'NOT_FOUND');
       return send(response, 200, pick(data));
     }
     if (request.method === 'DELETE') {
       const { data, error } = await db.from('notes').delete()
-        .eq('id', id).select('id').maybeSingle();
+        .eq('id', id).eq('owner_id', userId).select('id').maybeSingle();
       if (error) return fail(response, 502, 'UPSTREAM_ERROR');
       if (!data) return fail(response, 404, 'NOT_FOUND');
       return send(response, 200, { id: data.id });
