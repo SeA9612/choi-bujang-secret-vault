@@ -8,45 +8,309 @@
     :root { color-scheme: dark; font-family: system-ui, sans-serif; }
     body { margin: 0; min-height: 100vh; background: #101a28; color: #ecf4ff; }
     main { max-width: 760px; margin: 0 auto; padding: 44px 22px 64px; }
+    [hidden] { display: none !important; }
     .eyebrow { color: #8ad8df; font-size: 14px; font-weight: 700; letter-spacing: .08em; }
     h1 { margin: 16px 0; font-size: clamp(30px, 7vw, 48px); line-height: 1.2; }
+    h2 { margin: 0 0 12px; font-size: 20px; }
     p { font-size: 17px; line-height: 1.7; color: #bfd0e5; }
     .notice { margin: 26px 0; padding: 18px; border: 1px solid #d07384; border-radius: 14px; color: #ffe3e8; background: #612a3544; }
     ul { list-style: none; display: grid; gap: 12px; padding: 0; }
     li { border: 1px solid #51667c; border-radius: 14px; padding: 17px 19px; background: #1a2a3d; }
     strong { display: block; font-size: 18px; margin-bottom: 5px; }
-    li span { color: #bfd0e5; }
+    li span { color: #bfd0e5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    form { display: grid; gap: 12px; margin: 22px 0; padding: 18px; border: 1px solid #51667c; border-radius: 14px; background: #1a2a3d; }
+    label { display: grid; gap: 6px; font-size: 15px; color: #bfd0e5; }
+    input, textarea { font: inherit; color: #ecf4ff; background: #101a28; border: 1px solid #51667c; border-radius: 10px; padding: 10px 12px; }
+    textarea { min-height: 96px; resize: vertical; }
+    button { font: inherit; font-weight: 700; color: #101a28; background: #8ad8df; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+    button.sub { color: #ecf4ff; background: #2d4259; border: 1px solid #51667c; }
+    button.danger { color: #ffe3e8; background: #7a2f3d; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .status { min-height: 1.5em; margin: 10px 0; font-size: 15px; color: #8ad8df; }
+    .status.error { color: #ffb3c0; }
   </style>
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 2단계 자료 이전</div>
+    <div class="eyebrow">BYTE BACK · 3단계 로그인</div>
     <h1>점령된 자료실</h1>
-    <p>자료는 서버로 옮겼지만 아직 로그인 없이도 서버 API로 읽을 수 있습니다(3단계에서 막습니다). 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
-    <div class="notice">로그인하지 않은 방문자도 /api/notes 로 자료를 볼 수 있습니다. 다음 제작 단계에서 접근을 막아 주세요.</div>
-    <ul id="notes" aria-live="polite"><li>가상 자료를 불러오는 중입니다.</li></ul>
+    <p>로그인한 사람만 가상 자료를 읽고 고칠 수 있습니다. 다른 계정 자료 접근은 4단계에서 막습니다. 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+
+    <section id="login-section" aria-labelledby="login-title">
+      <form id="login-form" autocomplete="on">
+        <h2 id="login-title">로그인</h2>
+        <label for="email">이메일
+          <input id="email" name="email" type="email" autocomplete="username" required>
+        </label>
+        <label for="password">비밀번호
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <div class="actions"><button id="login-button" type="submit">로그인</button></div>
+      </form>
+    </section>
+
+    <section id="vault-section" aria-labelledby="vault-title" hidden>
+      <div class="bar">
+        <h2 id="vault-title">가상 자료 목록</h2>
+        <button id="logout-button" class="sub" type="button">로그아웃</button>
+      </div>
+      <ul id="notes" aria-live="polite"></ul>
+      <form id="add-form">
+        <h2>자료 추가</h2>
+        <label for="new-title">제목
+          <input id="new-title" name="title" type="text" maxlength="200" required>
+        </label>
+        <label for="new-body">본문
+          <textarea id="new-body" name="body" maxlength="5000" required></textarea>
+        </label>
+        <div class="actions"><button type="submit">추가</button></div>
+      </form>
+    </section>
   </main>
   <script type="module">
+    const TOKEN_KEY = 'vault_access_token';
+    const EXPIRES_KEY = 'vault_expires_at';
+    const GENERIC_ERROR = '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+
+    const statusBox = document.querySelector('#status');
+    const loginSection = document.querySelector('#login-section');
+    const vaultSection = document.querySelector('#vault-section');
+    const loginForm = document.querySelector('#login-form');
+    const emailInput = document.querySelector('#email');
+    const passwordInput = document.querySelector('#password');
+    const loginButton = document.querySelector('#login-button');
+    const logoutButton = document.querySelector('#logout-button');
     const list = document.querySelector('#notes');
-    try {
-      const response = await fetch('/api/notes', { cache: 'no-store' });
-      if (!response.ok) throw new Error('자료를 읽을 수 없습니다.');
-      const data = await response.json();
-      if (!Array.isArray(data.notes)) throw new Error('자료 형식이 맞지 않습니다.');
-      if (data.notes.length === 0) throw new Error('보관된 가상 자료가 아직 없습니다.');
-      list.replaceChildren(...data.notes.map(note => {
-        const item = document.createElement('li');
-        const title = document.createElement('strong');
-        const content = document.createElement('span');
-        title.textContent = note.title;
-        content.textContent = note.body;
-        item.append(title, content);
-        return item;
-      }));
-    } catch (error) {
+    const addForm = document.querySelector('#add-form');
+
+    function say(text, isError = false) {
+      statusBox.textContent = text;
+      statusBox.classList.toggle('error', isError);
+    }
+
+    function getToken() {
+      const token = sessionStorage.getItem(TOKEN_KEY);
+      const expires = Number(sessionStorage.getItem(EXPIRES_KEY));
+      if (!token) return null;
+      if (!Number.isFinite(expires) || expires <= Date.now() / 1000) return null;
+      return token;
+    }
+
+    function clearToken() {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(EXPIRES_KEY);
+    }
+
+    function showLogin(message, isError = false) {
+      clearToken();
+      vaultSection.hidden = true;
+      loginSection.hidden = false;
+      list.replaceChildren();
+      say(message || '', isError);
+    }
+
+    function showVault() {
+      loginSection.hidden = true;
+      vaultSection.hidden = false;
+    }
+
+    class SessionExpired extends Error {}
+
+    // 모든 인증 요청의 공통 통로. 401이면 토큰을 지우고 로그인 화면으로 돌아간다.
+    async function request(path, options = {}) {
+      const token = getToken();
+      if (!token) { showLogin('다시 로그인해 주세요.', true); throw new SessionExpired(); }
+      const headers = { Authorization: 'Bearer ' + token };
+      if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+      const response = await fetch(path, { ...options, headers, cache: 'no-store' });
+      if (response.status === 401) { showLogin('다시 로그인해 주세요.', true); throw new SessionExpired(); }
+      let data = null;
+      try { data = await response.json(); } catch { data = null; }
+      if (!response.ok) {
+        const err = new Error(data && data.error === 'INVALID_INPUT'
+          ? '입력값을 확인해 주세요. 제목은 1~200자, 본문은 1~5000자입니다.'
+          : response.status === 404 ? '해당 자료를 찾을 수 없습니다.' : GENERIC_ERROR);
+        throw err;
+      }
+      return data;
+    }
+
+    function handleFailure(error) {
+      if (error instanceof SessionExpired) return;
+      say(error.message || GENERIC_ERROR, true);
+    }
+
+    function button(label, className, onClick) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.textContent = label;
+      if (className) el.className = className;
+      el.addEventListener('click', onClick);
+      return el;
+    }
+
+    function renderCard(note) {
       const item = document.createElement('li');
-      item.textContent = error.message;
-      list.replaceChildren(item);
+      const title = document.createElement('strong');
+      const content = document.createElement('span');
+      title.textContent = note.title;
+      content.textContent = note.body;
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      actions.append(
+        button('수정', 'sub', () => item.replaceWith(renderEditor(note, item))),
+        button('삭제', 'danger', () => removeNote(note))
+      );
+      item.append(title, content, actions);
+      return item;
+    }
+
+    function renderEditor(note, card) {
+      const item = document.createElement('li');
+      const form = document.createElement('form');
+      form.style.margin = '0'; form.style.padding = '0'; form.style.border = '0'; form.style.background = 'none';
+      const id = 'edit-' + note.id;
+      const titleLabel = document.createElement('label');
+      titleLabel.htmlFor = id + '-title';
+      titleLabel.textContent = '제목';
+      const titleInput = document.createElement('input');
+      titleInput.id = id + '-title'; titleInput.type = 'text'; titleInput.maxLength = 200; titleInput.required = true;
+      titleInput.value = note.title;
+      titleLabel.append(titleInput);
+      const bodyLabel = document.createElement('label');
+      bodyLabel.htmlFor = id + '-body';
+      bodyLabel.textContent = '본문';
+      const bodyInput = document.createElement('textarea');
+      bodyInput.id = id + '-body'; bodyInput.maxLength = 5000; bodyInput.required = true;
+      bodyInput.value = note.body;
+      bodyLabel.append(bodyInput);
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      const save = document.createElement('button');
+      save.type = 'submit'; save.textContent = '저장';
+      actions.append(save, button('취소', 'sub', () => item.replaceWith(card)));
+      form.append(titleLabel, bodyLabel, actions);
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        save.disabled = true;
+        try {
+          const updated = await request('/api/notes/' + encodeURIComponent(note.id), {
+            method: 'PUT',
+            body: JSON.stringify({ title: titleInput.value, body: bodyInput.value })
+          });
+          item.replaceWith(renderCard(updated));
+          say('자료를 수정했습니다.');
+        } catch (error) {
+          save.disabled = false;
+          handleFailure(error);
+        }
+      });
+      item.append(form);
+      return item;
+    }
+
+    function renderList(notes) {
+      if (notes.length === 0) {
+        const empty = document.createElement('li');
+        empty.textContent = '보관된 가상 자료가 아직 없습니다.';
+        list.replaceChildren(empty);
+        return;
+      }
+      list.replaceChildren(...notes.map(renderCard));
+    }
+
+    async function loadNotes() {
+      showVault();
+      try {
+        const data = await request('/api/notes');
+        if (!data || !Array.isArray(data.notes)) throw new Error('자료 형식이 맞지 않습니다.');
+        renderList(data.notes);
+      } catch (error) {
+        if (!(error instanceof SessionExpired)) {
+          const item = document.createElement('li');
+          item.textContent = error.message || GENERIC_ERROR;
+          list.replaceChildren(item);
+        }
+      }
+    }
+
+    async function removeNote(note) {
+      if (!confirm('이 가상 자료를 삭제할까요?')) return;
+      try {
+        await request('/api/notes/' + encodeURIComponent(note.id), { method: 'DELETE' });
+        say('자료를 삭제했습니다.');
+        await loadNotes();
+      } catch (error) {
+        handleFailure(error);
+      }
+    }
+
+    loginForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      loginButton.disabled = true;
+      say('로그인하는 중입니다.');
+      try {
+        const response = await fetch('/api/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: emailInput.value, password: passwordInput.value }),
+          cache: 'no-store'
+        });
+        if (response.status === 401) { say('이메일 또는 비밀번호가 맞지 않습니다.', true); return; }
+        let data = null;
+        try { data = await response.json(); } catch { data = null; }
+        if (!response.ok || !data || !data.access_token) { say(GENERIC_ERROR, true); return; }
+        sessionStorage.setItem(TOKEN_KEY, data.access_token);
+        sessionStorage.setItem(EXPIRES_KEY, String(data.expires_at));
+        passwordInput.value = '';
+        say('');
+        await loadNotes();
+      } catch {
+        say(GENERIC_ERROR, true);
+      } finally {
+        loginButton.disabled = false;
+      }
+    });
+
+    addForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const title = addForm.elements.title;
+      const body = addForm.elements.body;
+      try {
+        await request('/api/notes', { method: 'POST', body: JSON.stringify({ title: title.value, body: body.value }) });
+        addForm.reset();
+        say('자료를 추가했습니다.');
+        await loadNotes();
+      } catch (error) {
+        handleFailure(error);
+      }
+    });
+
+    logoutButton.addEventListener('click', async () => {
+      const token = getToken();
+      logoutButton.disabled = true;
+      try {
+        if (token) {
+          // 토큰이 틀려 401이 와도 결과와 무관하게 아래에서 토큰을 지운다.
+          await fetch('/api/session', { method: 'DELETE', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+        }
+      } catch {
+        // 서버 호출이 실패해도 이 브라우저의 토큰은 지운다.
+      } finally {
+        logoutButton.disabled = false;
+        showLogin('로그아웃했습니다.');
+      }
+    });
+
+    if (getToken()) {
+      await loadNotes();
+    } else {
+      showLogin('');
+      // 로그인 전에는 서버가 자료 없이 401로 거절한다. 응답은 쓰지 않는다.
+      fetch('/api/notes', { cache: 'no-store' }).catch(() => {});
     }
   </script>
 </body>
