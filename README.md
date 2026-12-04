@@ -2,6 +2,13 @@
 
 ## 단계 기록
 
+### 5단계 — 자료 요청을 서버 한곳으로 모읍니다 (2026-12-04)
+
+- 작동하는 기능: 화면(`public/index.html`)은 원래부터 원본 자료 서비스를 직접 부르지 않고 서버 함수 `/api/notes`, `/api/session`만 부른다(제작 1에서 확인한 결과 직접 호출은 '없음'). `aleph.config.json`의 `step`은 5다. 자체 점검(`src/attack-check.mjs`)은 12개로 늘었다. `sql/04_notes_direct_access_revoke.sql`로 공개 키·로그인 사용자·PUBLIC 의 직접 권한을 다시 회수해 확인하고, 서버 전용 키(`service_role`)의 권한 중 권한 표에 보이면서 쓰지 않는 세 개(references·trigger·truncate)도 회수한다. 이 SQL은 사용자가 학습 DB 에서 직접 실행한다.
+- 다시 실행하는 방법: `sql/04_notes_direct_access_revoke.sql`을 Supabase SQL Editor(학습 DB)에서 확인·회수·확인 세 번으로 나눠 실행하고(편집기는 마지막 결과만 보여 준다. 다시 실행해도 된다) 실행 전후의 한 줄 결과를 파일 끝의 기대 결과와 맞춰 본다. 로컬 시험은 `npm run test:r5`, `npm run test:package`로 한다. 배포 뒤 `npm run bundle`의 점검이 키 없이 원본 자료 API 를 부르면 거부되는지, 공개 화면 HTML 에 원본 서비스 표시가 없는지, `/aleph.json`이 열리고 단계가 맞는지 추가로 본다.
+- 남은 약점: 자체 점검은 키 없는 요청만 확인한다. 공개 키나 로그인 토큰을 넣은 직접 요청은 자체 점검하지 않고 심판이 확인한다. 소유자 검사를 자동으로 확인하는 시험은 아직 없다. `POST /api/notes`에 이미 있는 `id`를 본문에 보내면 `409`가 와서 그 id의 메모가 있다는 것은 알 수 있다(내용은 읽을 수 없다).
+- 과거 노출의 한계: 옛 커밋과 옛 Vercel 배포 이력은 그대로 남아 있다. 최신 코드를 고쳤다고 그 이력이 사라지는 것은 아니다.
+
 ### 4단계 — 로그인해도 내 자료만 보이게 함 (2026-12-04)
 
 - 작동하는 기능: 메모 한 건을 부르는 `GET`·`PUT`·`DELETE /api/notes/:id`가 검증된 로그인 사용자의 ID로 `owner_id` 조건을 함께 건다. 남의 메모는 없는 메모와 똑같이 `404 {"error":"NOT_FOUND"}`를 돌려준다. `PUT`은 `title`·`body`만 고치고 `owner_id`는 바꾸지 않는다. 요청 본문·쿼리·헤더에 실린 `owner_id`나 사용자 ID는 읽지 않는다. 목록(`GET /api/notes`)과 추가(`POST /api/notes`)는 3단계부터 로그인한 사용자 기준이었고 그대로다. `sql/03_notes_owner_rls.sql`에 `auth.uid() = owner_id` 정책 네 개를 적었다(`authenticated` 대상, GRANT는 주지 않음). `aleph.config.json`의 `step`은 4, `originalApiUrl`은 원본 자료 API 주소로 적었다.
@@ -57,7 +64,7 @@ curl -s -w "\n%{http_code}\n" https://choi-bujang-secret-vault-six-gamma.vercel.
 
 `aleph.config.json`의 `repoUrl`과 `publicAppUrl`은 이전 제출 묶음 방식의 자리표시자입니다. 1단계에서는 학생이 편집하지 않습니다. 2단계 이후 코딩 도구가 필요한 설정과 보호 기능을 단계별로 작성합니다. `npm run bundle`과 `bundle-notes.json`도 1단계의 세 걸음에는 포함되지 않습니다.
 
-로컬에서 가상 화면만 확인할 때는 `npm run build -- --local`을 사용합니다. 로컬 실행은 Vercel 배포나 심판 접수를 증명하지 않습니다. 저장소의 `src/attack-check.mjs`는 실제 배포가 된 뒤 `/data.json`이 더는 열리지 않는지, 로그인 없이·가짜 토큰으로 `/api/notes`를 부르거나 로그인 없이 메모 하나를 고치고 지우면 401로 거부되는지를 확인합니다(4단계 기준).
+로컬에서 가상 화면만 확인할 때는 `npm run build -- --local`을 사용합니다. 로컬 실행은 Vercel 배포나 심판 접수를 증명하지 않습니다. 저장소의 `src/attack-check.mjs`는 실제 배포가 된 뒤 `/data.json`이 더는 열리지 않는지, 로그인 없이·가짜 토큰으로 `/api/notes`를 부르거나 로그인 없이 메모 하나를 고치고 지우면 401로 거부되는지를 확인합니다. 5단계 점검은 여기에 더해 키 없이 원본 자료 API 를 불렀을 때 거부되는지, 공개 화면 HTML 에 원본 서비스 표시가 없는지, `/aleph.json`이 열리고 단계가 맞는지도 확인합니다(5단계 기준, 모두 12개).
 
 ## 다음 단계의 코딩 도구에 전달할 규칙
 

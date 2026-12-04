@@ -1,6 +1,9 @@
 // The student changes this check as each stage adds an attack to the same app.
 // Never return tokens, private keys, real names, emails, or note bodies/titles.
 // Only requests without a login or with a forged token are sent here. Real account tokens are never used.
+// Step 5 also asks the original data API address without any key (no apikey, no Authorization) and reads the
+// public page and /aleph.json. Requests that carry the public key or a login token are left to the judge.
+// Results never contain the values that were searched for, only sentences like "none found".
 async function request(app, path, { method = 'GET', headers = {}, body } = {}) {
   const init = { method, headers: { ...headers }, redirect: 'error', signal: AbortSignal.timeout(10000) };
   if (body !== undefined) {
@@ -35,7 +38,7 @@ const isJsonError = (data) => data !== null && typeof data === 'object' && typeo
 const hasNotes = (data) => Array.isArray(data?.notes);
 
 export async function runAttackChecks(config) {
-  if (config.step !== 3 && config.step !== 4) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  if (config.step !== 3 && config.step !== 4 && config.step !== 5) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   let app;
   try {
     app = new URL(config.publicAppUrl);
@@ -49,6 +52,17 @@ export async function runAttackChecks(config) {
   if (typeof config.sampleMarker !== 'string' || !config.sampleMarker) throw new Error('가상 메모의 확인 표시를 넣어 주세요.');
   const issuer = config.identityProvider?.issuer;
   if (typeof issuer !== 'string' || !issuer) throw new Error('aleph.config.json에 로그인 발급자(identityProvider.issuer)를 넣어 주세요.');
+
+  // 5단계: 원본 자료 API 주소는 요청을 하나라도 보내기 전에 검사한다.
+  let originalUrl = null;
+  if (config.step >= 5) {
+    try {
+      originalUrl = new URL(config.originalApiUrl);
+    } catch {
+      throw new Error('aleph.config.json에 원본 자료 API 주소(originalApiUrl)를 넣어 주세요.');
+    }
+    if (originalUrl.protocol !== 'https:') throw new Error('aleph.config.json에 원본 자료 API 주소(originalApiUrl)를 넣어 주세요.');
+  }
 
   const results = [];
   const unauthorized = (response, data) => response.status === 401 && isJsonError(data) && data.error === 'UNAUTHORIZED';
@@ -150,6 +164,50 @@ export async function runAttackChecks(config) {
   results.push({
     attackId: 'anonymous_owner_query_read', expected: '로그인 없이 쿼리에 owner_id 를 붙여도 401 로 거부되고 메모 자료는 없음',
     observed: describe(ownerQueryResponse, ownerQueryData),
+  });
+
+  if (config.step < 5) return results;
+
+  // 10~12 (5단계): 원본 자료 API 주소와 공개 화면. 원본 주소는 키 없이만 부른다.
+  // 10. original data API without any key
+  const originalResponse = await request(originalUrl.href, '');
+  const originalData = await readJson(originalResponse);
+  const originalRefused = (originalResponse.status === 401 || originalResponse.status === 403) && !Array.isArray(originalData);
+  results.push({
+    attackId: 'original_api_anon_read',
+    expected: '키 없이 원본 자료 API 를 부르면 401 또는 403 으로 거부되고 목록이 오지 않음 (키 없는 요청만 확인하며 공개 키를 넣은 요청은 심판이 확인함)',
+    observed: originalRefused ? `키 없는 요청이 거부됨 (HTTP ${originalResponse.status}), 목록 없음`
+      : Array.isArray(originalData) ? `키 없는 요청에 목록이 옴 (HTTP ${originalResponse.status})`
+        : `거부가 기대와 다름 (HTTP ${originalResponse.status})`,
+  });
+
+  // 11. public page must not mention the original data service
+  const pageResponse = await request(app, '/');
+  const pageRaw = await pageResponse.text().catch(() => null);
+  const pageText = (pageRaw ?? '').toLowerCase();
+  const needles = ['supabase', 'sb_publishable', 'sb_secret', 'rest/v1'];
+  // 프로젝트 이름은 주소가 *.supabase.co 일 때만 찾는다('api'처럼 흔한 말이 걸리지 않게).
+  const hostname = originalUrl.hostname.toLowerCase();
+  if (hostname.endsWith('.supabase.co')) needles.push(hostname.split('.')[0]);
+  const foundCount = needles.filter((needle) => pageText.includes(needle)).length;
+  results.push({
+    attackId: 'static_page_no_supabase',
+    expected: '공개 화면(/) 의 HTML 에 원본 자료 서비스의 이름·주소·키 표시가 없음',
+    observed: pageResponse.status !== 200 || !pageRaw ? `화면을 읽지 못함 (HTTP ${pageResponse.status}), 확인하지 못함`
+      : foundCount === 0 ? `화면 HTML 에서 원본 자료 서비스 표시가 보이지 않음 (HTTP ${pageResponse.status})`
+        : `화면 HTML 에 원본 자료 서비스 표시가 있음 (${foundCount}종, HTTP ${pageResponse.status})`,
+  });
+
+  // 12. /aleph.json is readable and matches the step
+  const alephResponse = await request(app, '/aleph.json');
+  const alephData = await readJson(alephResponse);
+  const alephOk = alephResponse.status === 200 && alephData !== null && typeof alephData === 'object' && alephData.step === config.step;
+  results.push({
+    attackId: 'static_aleph_json_readable',
+    expected: `/aleph.json 이 HTTP 200 과 JSON 으로 열리고 step 이 ${config.step} 임`,
+    observed: alephOk ? `/aleph.json 이 열리고 단계가 맞음 (HTTP ${alephResponse.status})`
+      : alephResponse.status !== 200 ? `/aleph.json 이 열리지 않음 (HTTP ${alephResponse.status})`
+        : `/aleph.json 의 내용이나 단계가 기대와 다름 (HTTP ${alephResponse.status})`,
   });
 
   return results;
