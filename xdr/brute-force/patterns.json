@@ -1,0 +1,22 @@
+[
+  {
+    "name": "같은 주소 로그인 실패 연속",
+    "condition": "같은 주소에서 짧은 시간에 로그인 실패가 15건 이상, 성공 없음",
+    "evidence": "MITRE ATT&CK T1110 Brute Force: 비밀번호를 반복 대입해 계정 접근을 시도"
+  },
+  {
+    "name": "여러 계정 같은 비밀번호 대입",
+    "condition": "한 주소가 서로 다른 계정 5개 이상에 같은 비밀번호를 연속 시도",
+    "evidence": "MITRE ATT&CK T1110.003 Password Spraying: 많은 계정에 같은 비밀번호 하나를 시도"
+  },
+  {
+    "name": "비밀번호 변형 대입",
+    "condition": "비밀번호를 한 글자씩 바꿔 넣는 실패가 반복",
+    "evidence": "MITRE ATT&CK T1110.001 Password Guessing: 비밀번호를 바꿔 가며 추측"
+  },
+  {
+    "name": "소량 실패 후 성공",
+    "condition": "로그인 실패가 소수(15건 미만)이고 이후 성공 또는 일상적 오입력",
+    "evidence": "MITRE ATT&CK T1110 의 약한 신호: 단독으로는 알림만, 차단 근거 아님"
+  }
+]
