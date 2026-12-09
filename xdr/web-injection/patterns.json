@@ -1,0 +1,27 @@
+[
+  {
+    "name": "SQL 구문 삽입 반복",
+    "condition": "같은 주소가 SQL 구문(select/union/or 1=1/주석/이어 붙이기)을 5회 이상 반복",
+    "evidence": "MITRE ATT&CK T1190 Exploit Public-Facing Application: SQL 주입으로 공개 앱 악용"
+  },
+  {
+    "name": "스크립트 태그 삽입 반복",
+    "condition": "요청 인자에 script 태그, onerror= 등 스크립트 삽입 표식이 5회 이상 반복",
+    "evidence": "MITRE ATT&CK T1190: 입력 검증 부재를 노린 스크립트 삽입"
+  },
+  {
+    "name": "경로 거슬러 올라가기 반복",
+    "condition": "../ 또는 경로 이탈 표기가 5회 이상 반복",
+    "evidence": "MITRE ATT&CK T1190: 경로 순회로 공개 앱의 허용 범위 밖 파일 접근"
+  },
+  {
+    "name": "명령 구분자 삽입 반복",
+    "condition": "; || && 등 명령 구분자 표기가 5회 이상 연속",
+    "evidence": "MITRE ATT&CK T1190: 명령 주입으로 공개 앱 악용"
+  },
+  {
+    "name": "단발 의심 표기",
+    "condition": "주입 비슷한 표기가 1~4회뿐이거나 수업 단어와 겹침",
+    "evidence": "MITRE ATT&CK T1190 의 약한 신호: 반복 없이는 알림만, 차단 근거 아님"
+  }
+]
