@@ -2,9 +2,15 @@
 
 ## 단계 기록
 
+### 9단계 — 도플갱어를 찾고 권한을 거둡니다 (2026-12-11)
+
+- 작동하는 기능: `src/detect.mjs`의 `detect(events)`가 같은 `identity.sub`의 `GET` 사건이 어느 10분 구간에서든 120건을 넘으면(121건부터) `{ action: 'propose_revocation', reasonCode: 'burst_read', subject }`를 돌려주고, 그 밖에는 `{ action: 'observe' }`를 돌려준다. 정확히 120건, 다른 사용자 사건 합산, 10분 밖으로 흩어진 사건은 회수 제안 대상이 아니다. 사건 모양은 `docs/DETECT_EVENTS.md` 그대로이고 사용자 번호는 엔진이 검증한 `identity.sub`만 쓴다. `step`은 9다.
+- 다시 실행하는 방법: `npm run detect:test`(6개 통과), `npm run decider:test`.
+- 남은 약점: `detect:test`는 로컬 연습이다. 운영 반 엔진이 사건을 전달하고 회수를 집행하는 경로가 연결됐는지는 이 저장소에서 증명하지 않는다.
+
 ### 8단계 — 자료마다 갈 수 있는 구역을 나눕니다 (2026-12-11)
 
-- 작동하는 기능: 판정기에 규칙 `resource_zone`을 더했다. 요청의 `service`·`method`·`path`·`route`가 이 자료실이 여는 구역(서비스 `notes`, 경로 모양 `/notes`, `/notes/:id`와 맞는 메서드)일 때만 다음 규칙으로 간다. 그 밖의 자원(다른 서비스, 강사 공지 같은 다른 경로, `..`나 `//`가 섞인 경로, 메서드와 경로 모양이 다른 요청)은 `deny`·`resource_not_allowed`다. 순서는 기기 등록 → 구역 → 다시 확인 → 허용이다. 소유자 확인은 최종 자료 API(`api/notes.js`)가 계속 `owner_id`로 하고, 판정기는 사용자 번호를 읽지 않는다. `step`은 8이다.
+- 작동하는 기능: 판정기에 규칙 `resource_zone`을 더했다. 요청의 `service`·`method`·`path`·`route`가 이 자료실이 여는 구역(서비스 `notes`, 메모 한 건 경로 `/notes/:id`의 `GET`·`PUT`·`DELETE`)일 때만 다음 규칙으로 간다. ID 없는 `/notes`(목록·추가)는 여러 사람의 자료를 한꺼번에 열 수 있어 거부한다. 반 공지·강사 자료 쓰기도 구역 밖이라 거부한다. 그 밖의 자원(다른 서비스, 강사 공지 같은 다른 경로, `..`나 `//`가 섞인 경로, 메서드와 경로 모양이 다른 요청)은 `deny`·`resource_not_allowed`다. 순서는 기기 등록 → 구역 → 다시 확인 → 허용이다. 소유자 확인은 최종 자료 API(`api/notes.js`)가 계속 `owner_id`로 하고, 판정기는 사용자 번호를 읽지 않는다. `step`은 8이다.
 - 다시 실행하는 방법: `npm run decider:test`, `npm run fixture:7`.
 - 남은 약점: 판정기는 소유자를 알 수 없어 다른 사람의 메모 id 요청은 API의 `owner_id` 조건(404)이 막는다. 이 시험은 심판 판정이 아니다.
 
