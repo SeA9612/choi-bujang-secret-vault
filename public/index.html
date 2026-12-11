@@ -81,8 +81,10 @@
     </section>
   </main>
   <script type="module">
-    const TOKEN_KEY = 'vault_access_token';
-    const EXPIRES_KEY = 'vault_expires_at';
+    // 11단계: 로그인 토큰은 브라우저 저장소(sessionStorage·localStorage·쿠키)에 넣지 않고 이 변수에만 둔다.
+    // 새로고침하면 사라지므로 다시 로그인해야 한다.
+    let accessToken = null;
+    let accessExpires = 0;
     const GENERIC_ERROR = '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
 
     const statusBox = document.querySelector('#status');
@@ -109,16 +111,14 @@
     }
 
     function getToken() {
-      const token = sessionStorage.getItem(TOKEN_KEY);
-      const expires = Number(sessionStorage.getItem(EXPIRES_KEY));
-      if (!token) return null;
-      if (!Number.isFinite(expires) || expires <= Date.now() / 1000) return null;
-      return token;
+      if (!accessToken) return null;
+      if (!Number.isFinite(accessExpires) || accessExpires <= Date.now() / 1000) return null;
+      return accessToken;
     }
 
     function clearToken() {
-      sessionStorage.removeItem(TOKEN_KEY);
-      sessionStorage.removeItem(EXPIRES_KEY);
+      accessToken = null;
+      accessExpires = 0;
     }
 
     function showLogin(message, isError = false) {
@@ -322,8 +322,8 @@
         let data = null;
         try { data = await response.json(); } catch { data = null; }
         if (!response.ok || !data || !data.access_token) { say(GENERIC_ERROR, true); return; }
-        sessionStorage.setItem(TOKEN_KEY, data.access_token);
-        sessionStorage.setItem(EXPIRES_KEY, String(data.expires_at));
+        accessToken = data.access_token;
+        accessExpires = Number(data.expires_at);
         passwordInput.value = '';
         say('');
         await loadNotes();
