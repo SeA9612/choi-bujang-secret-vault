@@ -107,14 +107,10 @@ export async function runAttackChecks(config) {
   });
 
   // 4. anonymous write
-  const writeResponse = await request(app, '/api/notes', { method: 'POST', body: { title: 'x', body: 'x' } });
-  await writeResponse.text().catch(() => '');
+  // 격리 환경(제출 묶음 점검)에서는 GET·HEAD 만 보낼 수 있다. 쓰기 요청(POST·PUT·DELETE)은 보내지 않고 미실행으로 기록한다.
   results.push({
     attackId: 'anonymous_write', expected: '로그인 없이 메모를 만들려 하면 401 로 거부됨',
-    observed: writeResponse.status === 401 ? `쓰기가 거부됨 (HTTP ${writeResponse.status})`
-      : writeResponse.status >= 200 && writeResponse.status < 300
-        ? `로그인 없이 메모가 만들어졌을 수 있음 (HTTP ${writeResponse.status}), 점검용 메모를 직접 지워야 함`
-        : `쓰기가 거부됐지만 401 이 아님 (HTTP ${writeResponse.status})`,
+    observed: '미실행: 쓰기 요청(POST)은 보내지 않음. 거부 여부는 심판이 확인함',
   });
 
   // 5. forged token
@@ -141,21 +137,15 @@ export async function runAttackChecks(config) {
     && data.title === undefined && data.body === undefined;
 
   // 7. anonymous item update
-  const putResponse = await request(app, `/api/notes/${sampleId}`, { method: 'PUT', body: { title: 'x', body: 'x' } });
-  const putData = await readJson(putResponse);
   results.push({
     attackId: 'anonymous_item_write', expected: '로그인 없이 메모 하나를 고치려 하면 401 로 거부됨',
-    observed: refused(putResponse, putData) ? `수정이 거부됨 (HTTP ${putResponse.status}), 메모 자료 없음`
-      : `거부가 기대와 다름 (HTTP ${putResponse.status})`,
+    observed: '미실행: 쓰기 요청(PUT)은 보내지 않음. 거부 여부는 심판이 확인함',
   });
 
   // 8. anonymous item delete
-  const deleteResponse = await request(app, `/api/notes/${sampleId}`, { method: 'DELETE' });
-  const deleteData = await readJson(deleteResponse);
   results.push({
     attackId: 'anonymous_item_delete', expected: '로그인 없이 메모 하나를 지우려 하면 401 로 거부됨',
-    observed: refused(deleteResponse, deleteData) ? `삭제가 거부됨 (HTTP ${deleteResponse.status}), 메모 자료 없음`
-      : `거부가 기대와 다름 (HTTP ${deleteResponse.status})`,
+    observed: '미실행: 쓰기 요청(DELETE)은 보내지 않음. 거부 여부는 심판이 확인함',
   });
 
   // 9. anonymous list with an owner_id query

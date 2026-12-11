@@ -60,33 +60,28 @@ test('step 4 attack check: no login, forged tokens and owner_id queries are refu
     `GET ${base}/data.json`,
     `GET ${base}/api/notes`,
     `GET ${base}/api/notes/00000000-0000-4000-8000-000000000000`,
-    `POST ${base}/api/notes`,
     `GET ${base}/api/notes`,
     `GET ${base}/api/notes`,
-    `PUT ${base}/api/notes/00000000-0000-4000-8000-000000000000`,
-    `DELETE ${base}/api/notes/00000000-0000-4000-8000-000000000000`,
     `GET ${base}/api/notes?owner_id=00000000-0000-4000-8000-000000000001`,
   ]);
   assert.equal(calls[1].auth, undefined);
   assert.equal(calls[2].auth, undefined);
-  assert.equal(calls[3].auth, undefined);
-  assert.deepEqual(JSON.parse(calls[3].body), { title: 'x', body: 'x' });
-  assert.match(calls[4].auth, /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/u);
-  const payload = JSON.parse(Buffer.from(calls[4].auth.split('.')[1], 'base64url'));
+  assert.match(calls[3].auth, /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/u);
+  const payload = JSON.parse(Buffer.from(calls[3].auth.split('.')[1], 'base64url'));
   assert.equal(payload.iss, config.identityProvider.issuer);
   assert.ok(payload.exp > Date.now() / 1000);
-  assert.equal(calls[5].auth, 'Bearer not-a-token');
-  for (const c of calls.slice(6)) assert.equal(c.auth, undefined);
-  assert.deepEqual(JSON.parse(calls[6].body), { title: 'x', body: 'x' });
-  assert.equal(calls[7].body, undefined);
+  assert.equal(calls[4].auth, 'Bearer not-a-token');
+  assert.equal(calls[5].auth, undefined);
+  // 격리 환경에서는 쓰기 요청을 보내지 않는다(GET만).
+  assert.ok(calls.every(c => c.method === 'GET'));
 
   assert.deepEqual(results.map(r => r.attackId), ['static_note_read', 'anonymous_list_read',
     'anonymous_item_read', 'anonymous_write', 'forged_token_read', 'malformed_token_read',
     'anonymous_item_write', 'anonymous_item_delete', 'anonymous_owner_query_read']);
   assert.match(results[0].observed, /보이지 않음 \(HTTP 404\)/u);
-  for (const r of results.slice(1)) assert.match(r.observed, /HTTP 401/u);
-  for (const r of results.slice(1, 3).concat(results.slice(4, 6), results.slice(8))) assert.match(r.observed, /거부함 \(HTTP 401\).*메모 자료 없음/u);
-  for (const r of results.slice(6, 8)) assert.match(r.observed, /거부됨 \(HTTP 401\).*메모 자료 없음/u);
+  const skipped = [3, 6, 7];
+  for (const i of skipped) assert.match(results[i].observed, /^미실행/u);
+  for (const [i, r] of results.entries()) if (i > 0 && !skipped.includes(i)) assert.match(r.observed, /거부함 \(HTTP 401\).*메모 자료 없음/u);
   for (const r of results) {
     assert.deepEqual(Object.keys(r), ['attackId', 'expected', 'observed']);
     assert.ok(r.expected.length <= 300 && r.observed.length <= 300);
@@ -97,17 +92,16 @@ test('step 4 attack check: no login, forged tokens and owner_id queries are refu
 test('step 4 attack check: leaks are reported without note contents', async () => {
   const results = await withFetch(async (url, init) => {
     if (String(url).endsWith('/data.json')) return json({ sampleMarker: 'SAMPLE_NOTE_1', notes: [{ title: 'T1' }] });
-    if (init.method === 'POST') return json({ id: 'new-id-123' }, 201);
     return json({ notes: [{ id: '1', title: 'T1', body: 'B1' }] });
   }, () => runAttackChecks(config));
   assert.match(results[0].observed, /남아 있음 \(HTTP 200\)/u);
   assert.match(results[1].observed, /메모 자료가 있음 \(HTTP 200\)/u);
-  assert.match(results[3].observed, /만들어졌을 수 있음 \(HTTP 201\)/u);
+  assert.match(results[3].observed, /^미실행/u);
   assert.match(results[4].observed, /메모 자료가 있음/u);
-  assert.match(results[6].observed, /거부가 기대와 다름 \(HTTP 200\)/u);
-  assert.match(results[7].observed, /거부가 기대와 다름 \(HTTP 200\)/u);
+  assert.match(results[6].observed, /^미실행/u);
+  assert.match(results[7].observed, /^미실행/u);
   assert.match(results[8].observed, /메모 자료가 있음/u);
-  assert.doesNotMatch(JSON.stringify(results), /T1|B1|new-id-123/u);
+  assert.doesNotMatch(JSON.stringify(results), /T1|B1/u);
 });
 
 test('step 3 attack check still runs the six basic checks only', async () => {
@@ -116,7 +110,7 @@ test('step 3 attack check still runs the six basic checks only', async () => {
     calls.push(String(url));
     return String(url).endsWith('/data.json') ? new Response('not found', { status: 404 }) : unauthorized();
   }, () => runAttackChecks({ ...config, step: 3 }));
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 5);
   assert.equal(results.length, 6);
 });
 
@@ -139,17 +133,14 @@ test('step 5 attack check: original API without keys, clean page and readable al
     `GET ${base}/data.json`,
     `GET ${base}/api/notes`,
     `GET ${base}/api/notes/00000000-0000-4000-8000-000000000000`,
-    `POST ${base}/api/notes`,
     `GET ${base}/api/notes`,
     `GET ${base}/api/notes`,
-    `PUT ${base}/api/notes/00000000-0000-4000-8000-000000000000`,
-    `DELETE ${base}/api/notes/00000000-0000-4000-8000-000000000000`,
     `GET ${base}/api/notes?owner_id=00000000-0000-4000-8000-000000000001`,
     `GET ${originalUrl}`,
     `GET ${base}/`,
     `GET ${base}/aleph.json`,
   ]);
-  for (const c of calls.slice(9)) {
+  for (const c of calls.slice(6)) {
     assert.equal(c.auth, undefined);
     assert.equal(c.apikey, undefined);
     assert.deepEqual(Object.keys(c.headers ?? {}).filter(k => /^(apikey|authorization)$/iu.test(k)), []);
