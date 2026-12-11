@@ -3,10 +3,9 @@
 // 6단계 device_registered · 7단계 step_up_required · 8단계 resource_zone
 export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required', 'resource_zone']);
 
-// 8단계: 이 자료실이 실제로 여는 구역(서비스 + 경로 모양)만 허용합니다. aleph.config.json의 allowedRoutes와 같은 범위입니다.
+// 8단계: 이 자료실이 여는 구역(서비스 + 경로 모양)만 허용합니다. 메모 한 건(/notes/:id)만 열고 목록·공지·강사 자료는 열지 않습니다.
 const ZONES = new Set([
-  'notes GET /notes', 'notes POST /notes', 'notes GET /notes/:id',
-  'notes PUT /notes/:id', 'notes DELETE /notes/:id',
+  'notes GET /notes/:id', 'notes PUT /notes/:id', 'notes DELETE /notes/:id',
 ]);
 const READ_ONLY = new Set(['GET', 'HEAD']);
 const SENSITIVE_PATH = /(secret|sensitive|private|admin|announce)/iu;
@@ -20,10 +19,9 @@ function inZone(request) {
   if (typeof path !== 'string' || !path.startsWith('/') || path.includes('..') || path.includes('//')) return false;
   if (!ZONES.has(`${service} ${route}`)) return false;
   if (typeof method !== 'string' || route.split(' ')[0] !== method) return false;
-  const shape = route.split(' ')[1];
+  // ID 없는 컬렉션 경로(/notes)는 여러 사람의 자료를 한꺼번에 여니 거부하고, ID가 붙은 단건 경로만 허용한다.
   const parts = path.split('/').filter(Boolean);
-  if (shape === '/notes') return parts.length === 1 && parts[0] === 'notes';
-  return parts.length === 2 && parts[0] === 'notes';
+  return parts.length === 2 && parts[0] === 'notes' && parts[1].length > 0;
 }
 
 // 7단계: 평소와 다른 신호(계약의 signals, recentEvents 값만 사용)
@@ -64,3 +62,4 @@ export async function decide(request) {
     return reply(request, 'deny', 'device_not_registered', ['device_registered']);
   }
 }
+
