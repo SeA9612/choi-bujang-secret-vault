@@ -2,6 +2,12 @@
 
 ## 단계 기록
 
+### 7단계 — 평소와 다른 접속은 다시 확인합니다 (2026-12-11)
+
+- 작동하는 기능: 판정기에 규칙 `step_up_required`를 더했다. 요청의 `signals`(지역·네트워크·시각)와 `recentEvents`의 `risk_signal`이 평소와 다르거나 경로가 민감한 이름을 담으면 `step_up`(이유 `step_up_required`)을 돌려준다. `stepUp.verified`가 true이고 `authAgeSeconds`가 0~900이면 `allow`다. 정상 조합은 `allow`, 미등록 기기는 6단계처럼 `deny`다. 위치 하나만으로 영구 차단하지 않고 다시 확인만 요구한다. 브라우저가 보낸 위치는 쓰지 않는다. `step`은 7이다.
+- 다시 실행하는 방법: `npm run decider:test`(4개 통과), `npm run fixture:7`(정상 allow, 복합 이상 step_up).
+- 남은 약점: 실제 재로그인 확인은 제공 엔진이 새 로그인 시각을 검증할 때만 동작한다. 이 시험은 심판 판정이 아니다.
+
 ### 6단계 — 등록한 기기만 자료실에 들어옵니다 (2026-12-11)
 
 - 작동하는 기능: `src/decider.mjs`의 `decide(request)`가 `request.deviceRegistered`가 정확히 `true`일 때만 `allow`(`approved`)를 돌려준다. `false`이거나 값이 없거나 오류가 나면 `deny`와 이유 코드 `device_not_registered`로 거부한다. 규칙 ID는 `device_registered`다. 계약에 없는 값(`request.role`·`identity`·`device`)은 읽지 않는다. `aleph.config.json`의 `step`은 6이다. 새 접속 프로그램이나 키 파일은 없다.
