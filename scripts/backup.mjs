@@ -10,7 +10,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = join(root, 'backups');
 const MANIFEST = join(DIR, 'policy-manifest.json');
 const AUDIT = join(DIR, 'audit.log'); // 추가만 한다. 복원해도 지우거나 덮어쓰지 않는다.
-const sha = (text) => createHash('sha256').update(text).digest('hex');
+// 줄바꿈 방식(LF/CRLF)이 달라도 같은 지문이 나오도록 LF로 맞춘 뒤 계산한다.
+const sha = (text) => createHash('sha256').update(text.replace(/\r\n/gu, '\n')).digest('hex');
 const rel = (p) => p.split('\\').join('/');
 
 export function policyFiles() {
@@ -107,3 +108,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     else throw new Error('create | verify | restore <파일> | drill | recheck 중 하나를 쓰세요.');
   } catch (error) { process.stderr.write(`백업 첫 오류: ${error.message}\n`); process.exitCode = 1; }
 }
+
