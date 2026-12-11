@@ -2,6 +2,12 @@
 
 ## 단계 기록
 
+### 8단계 — 자료마다 갈 수 있는 구역을 나눕니다 (2026-12-11)
+
+- 작동하는 기능: 판정기에 규칙 `resource_zone`을 더했다. 요청의 `service`·`method`·`path`·`route`가 이 자료실이 여는 구역(서비스 `notes`, 경로 모양 `/notes`, `/notes/:id`와 맞는 메서드)일 때만 다음 규칙으로 간다. 그 밖의 자원(다른 서비스, 강사 공지 같은 다른 경로, `..`나 `//`가 섞인 경로, 메서드와 경로 모양이 다른 요청)은 `deny`·`resource_not_allowed`다. 순서는 기기 등록 → 구역 → 다시 확인 → 허용이다. 소유자 확인은 최종 자료 API(`api/notes.js`)가 계속 `owner_id`로 하고, 판정기는 사용자 번호를 읽지 않는다. `step`은 8이다.
+- 다시 실행하는 방법: `npm run decider:test`, `npm run fixture:7`.
+- 남은 약점: 판정기는 소유자를 알 수 없어 다른 사람의 메모 id 요청은 API의 `owner_id` 조건(404)이 막는다. 이 시험은 심판 판정이 아니다.
+
 ### 7단계 — 평소와 다른 접속은 다시 확인합니다 (2026-12-11)
 
 - 작동하는 기능: 판정기에 규칙 `step_up_required`를 더했다. 요청의 `signals`(지역·네트워크·시각)와 `recentEvents`의 `risk_signal`이 평소와 다르거나 경로가 민감한 이름을 담으면 `step_up`(이유 `step_up_required`)을 돌려준다. `stepUp.verified`가 true이고 `authAgeSeconds`가 0~900이면 `allow`다. 정상 조합은 `allow`, 미등록 기기는 6단계처럼 `deny`다. 위치 하나만으로 영구 차단하지 않고 다시 확인만 요구한다. 브라우저가 보낸 위치는 쓰지 않는다. `step`은 7이다.
