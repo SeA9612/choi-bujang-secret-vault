@@ -2,6 +2,18 @@
 
 ## 단계 기록
 
+### 12단계 — 탈환 작전실을 완성합니다 (2026-12-11)
+
+- 작동하는 기능: `public/recovery.html`(탈환 작전실)이 `GET /api/recovery`의 서버 요약(판정기 규칙 이름, 탐지 규칙, 복구 경로·정책 사본 지문, 가상 요청 실행 결과)과 이 브라우저가 직접 보낸 금지 요청의 실제 상태 코드를 한 표로 보여 준다. 표에는 단계·기대·실제·일치 여부·요청 ID·확인 시각이 있고 메모 본문·토큰·비밀값은 없다. 성공 문구를 미리 적어 두지 않고 응답이 없으면 「응답 없음」·불일치로 나온다. 같은 표를 명령으로도 만든다: `npm run matrix -- <배포 주소>`(결과 기록: `docs/MATRIX.md`). `step`은 12다.
+- 실측 결과(2026-12-11 실행): 판정기·탐지 가상 요청 10건과 배포 주소 금지 요청 7건(로그인 없음·가짜 토큰·옛 파일·복구·기기 경로), 17건 모두 기대와 일치했다.
+- **미실행(통과 처리하지 않음)**: 41종 공격 시험 전체(심판이 보내며 학생이 직접 보낸 것은 0/41), 로그인이 필요한 정상 요청(자기 메모 조회·수정, 복구 한 건의 ID·소유자·해시 대조, 기기 승인 뒤 화면), 접속 회수 집행(학생 코드는 `propose_revocation` 제안까지, 집행은 엔진), 요청 서명. 이 항목은 화면에도 「미실행」으로 표시된다.
+- 출처: 신원·기기·경로 확인, 심판 시험, 접속 회수 집행은 제공된 **ALEPH SDP 엔진** 사용이다. 학생이 만든 것은 판정기(`src/decider.mjs`: 기기 등록·다시 확인·구역), 탐지(`src/detect.mjs`), 자료 API(`api/notes.js`), 복구(`api/restore.js`, `src/restore.mjs`, `scripts/backup.mjs`), 기기 승인 화면(`api/device.js`, `public/index.html`), 탈환 작전실(`api/recovery.js`, `src/matrix.mjs`, `public/recovery.html`)이다. 시작 틀(`ChoiTimo/aleph-defense-starter`)의 계약·시험 스크립트는 제공된 것이다.
+- 설치(저장소를 새로 받았을 때): `git clone https://github.com/SeA9612/choi-bujang-secret-vault && cd choi-bujang-secret-vault && npm install`. 필요한 Supabase 표는 `sql/01`~`06`을 SQL Editor(학습 DB)에서 순서대로 한 번씩 실행한다. 비밀값은 저장소에 없고 Vercel 환경변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`에만 넣는다.
+- 실행: 로컬 시험 `npm run decider:test`, `npm run detect:test`, `npm run test:r5`, `npm run test:package`, `npm run test:restore`, `npm run matrix`. 배포는 main에 푸시하면 Vercel이 한다. 화면은 `/`(자료실), `/recovery.html`(탈환 작전실).
+- 중지: 공격이 의심되면 Vercel 프로젝트에서 배포를 일시 중지하거나 환경변수 `SUPABASE_SECRET_KEY`를 교체해 서버의 DB 접근을 끊는다. 필요하면 `device_approvals`에서 기기를 `revoked`로 바꾼다.
+- 복구: 정책 파일은 `npm run backup:verify` 뒤 `npm run backup:restore -- <파일>`, 메모 한 건은 `POST /api/restore`(10단계 절차). 복구 뒤에는 `npm run backup:drill`과 `npm run matrix -- <배포 주소>`를 다시 실행한다.
+- 남은 약점: 요약의 판정기·탐지 행은 가상 요청이라 실제 엔진 판정을 대신하지 않는다. 41종 시험의 통과 여부는 심판 판정만 근거다.
+
 ### 11단계 — 나만의 접속 앱을 완성합니다 (2026-12-11)
 
 - 작동하는 기능: (1) 설치형 웹앱 설정: `public/manifest.webmanifest`(앱 이름·아이콘·standalone), `public/icon.svg`, 오프라인 안내 `public/offline.html`, 서비스 워커 `public/sw.js`. 서비스 워커는 오프라인 안내 페이지 하나만 보관하고 `/api/*` 응답·토큰·메모는 저장하지 않는다. 앱으로 설치했다는 표시만으로 기기가 확인됐다고 보지 않는다. 따로 설치하는 접속 프로그램은 없다. (2) 기기 승인 상태: `GET /api/device`가 이 기기의 상태(`unregistered`·`pending`·`approved`·`revoked`)를, `POST /api/device`가 승인 요청(pending 한 줄)을 처리한다. 기기 식별은 서버가 준 HttpOnly 쿠키의 SHA-256 지문이며 `public.device_approvals`(`sql/06_device_approvals.sql`)에만 저장한다. 요청 버튼은 승인을 만들지 않고, `approved`는 서버 쪽 표를 운영자가 바꿀 때만 생긴다. 브라우저 저장소(sessionStorage·localStorage)에는 기기 키도 로그인 토큰도 없다. 로그인 토큰은 화면의 메모리 변수에만 있어 새로고침하면 다시 로그인해야 한다. (3) 화면(`public/index.html`)은 로그인 뒤 `/api/device`가 `approved`일 때만 `/api/notes`를 불러 자료를 보여 준다. 그 전에는 자료 요청 자체를 보내지 않는다. 자료 API(`/api/notes`)의 로그인·소유자·구역 검사와 판정기 규칙은 그대로다. `step`은 11이다.

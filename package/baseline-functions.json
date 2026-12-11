@@ -9,6 +9,7 @@
     "api/threat-intel.js",
     "api/session.js",
     "api/restore.js",
-    "api/device.js"
+    "api/device.js",
+    "api/recovery.js"
   ]
 }

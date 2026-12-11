@@ -12,7 +12,7 @@ test('패키징 함수 기준표는 시작 틀의 실제 API와 일치한다', a
   assert.equal(baseline.version, 1);
   assert.equal(baseline.starter, 'ChoiTimo/aleph-defense-starter');
   assert.deepEqual(baseline.functions, ['api/notes.js']);
-  assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js', 'api/session.js', 'api/restore.js', 'api/device.js']);
+  assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js', 'api/session.js', 'api/restore.js', 'api/device.js', 'api/recovery.js']);
   assert.deepEqual(actual, [...baseline.functions, ...baseline.allowedNew].sort());
 });
 
@@ -40,4 +40,5 @@ test('P7 시작 틀 안내는 실제 빌드 조건과 새 배포 시험에 맞�
   assert.doesNotMatch(readme, /npm start/u);
   assert.match(selfCheck, /P7-3\.png/u);
 });
+
 

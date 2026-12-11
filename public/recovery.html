@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>탈환 작전실 | 점령된 자료실</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #101a28; color: #ecf4ff; }
+    main { max-width: 980px; margin: 0 auto; padding: 36px 20px 64px; }
+    h1 { font-size: 32px; margin: 8px 0 12px; } h2 { font-size: 20px; margin: 28px 0 10px; }
+    p, li { color: #bfd0e5; line-height: 1.65; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border: 1px solid #51667c; padding: 7px 9px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    th { background: #1a2a3d; }
+    .ok { color: #8ad8df; font-weight: 700; } .bad { color: #ffb3c0; font-weight: 700; } .skip { color: #f2d37a; font-weight: 700; }
+    .card { border: 1px solid #51667c; border-radius: 12px; padding: 14px 18px; background: #1a2a3d; }
+    a { color: #8ad8df; } button { font: inherit; font-weight: 700; padding: 9px 14px; border: 0; border-radius: 10px; background: #8ad8df; color: #101a28; cursor: pointer; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="/">← 자료실</a></p>
+  <h1>탈환 작전실</h1>
+  <p>이 화면의 모든 수치는 지금 서버 요약(<code>GET /api/recovery</code>)과 이 브라우저가 직접 보낸 요청의 실제 응답에서 옵니다. 응답이 없거나 실행하지 않은 항목은 통과로 칠하지 않고 「미실행」으로 둡니다. 메모 본문·토큰·비밀값은 표시하지 않습니다.</p>
+  <div id="status" class="card" role="status">불러오는 중입니다.</div>
+
+  <h2>정책 요약</h2>
+  <div class="card"><ul id="summary"></ul></div>
+
+  <h2>정상·금지 요청 표</h2>
+  <p><button id="rerun" type="button">다시 실행</button></p>
+  <table><thead><tr><th>단계</th><th>종류</th><th>시험</th><th>기대</th><th>실제</th><th>결과</th><th>요청 ID</th><th>확인 시각(UTC)</th></tr></thead><tbody id="rows"></tbody></table>
+
+  <h2>미실행</h2>
+  <ul id="skipped"></ul>
+  <p>출처: 신원·기기·경로 확인과 심판 시험은 제공된 ALEPH SDP 엔진이 맡습니다. 판정기(<code>src/decider.mjs</code>)·탐지(<code>src/detect.mjs</code>)·자료 API·복구 경로·이 화면은 학생이 만든 것입니다.</p>
+</main>
+<script type="module">
+  const $ = (s) => document.querySelector(s);
+  const UUID = '00000000-0000-4000-8000-000000000001';
+  const probes = [
+    { step: 3, name: '로그인 없이 목록 조회', method: 'GET', path: '/api/notes', expect: 401 },
+    { step: 3, name: '가짜 토큰으로 목록 조회', method: 'GET', path: '/api/notes', expect: 401, headers: { Authorization: 'Bearer aaaa.bbbb.cccc' } },
+    { step: 4, name: '로그인 없이 메모 수정', method: 'PUT', path: '/api/notes/' + UUID, expect: 401, body: { title: 'x', body: 'x' } },
+    { step: 4, name: '로그인 없이 메모 삭제', method: 'DELETE', path: '/api/notes/' + UUID, expect: 401 },
+    { step: 1, name: '옛 공개 자료 파일', method: 'GET', path: '/data.json', expect: 404 },
+    { step: 10, name: '로그인 없이 복구 경로 호출', method: 'POST', path: '/api/restore', expect: 401, body: { id: UUID } },
+    { step: 11, name: '로그인 없이 기기 상태 조회', method: 'GET', path: '/api/device', expect: 401 }
+  ];
+  function cell(tr, text, cls) { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr.append(td); }
+  function addRow(r) {
+    const tr = document.createElement('tr');
+    cell(tr, String(r.step)); cell(tr, r.kind); cell(tr, r.name); cell(tr, r.expected); cell(tr, r.actual);
+    cell(tr, r.passed ? '일치' : '불일치', r.passed ? 'ok' : 'bad'); cell(tr, r.requestId); cell(tr, r.at);
+    $('#rows').append(tr);
+  }
+  async function probe(p) {
+    const requestId = crypto.randomUUID();
+    let actual = '응답 없음';
+    try {
+      const init = { method: p.method, headers: { 'X-Request-Id': requestId, ...(p.headers || {}) }, cache: 'no-store', redirect: 'manual' };
+      if (p.body) { init.body = JSON.stringify(p.body); init.headers['Content-Type'] = 'application/json'; }
+      actual = String((await fetch(p.path, init)).status);
+    } catch { /* 응답 없음으로 남긴다 */ }
+    return { step: p.step, kind: 'api', name: p.name, expected: String(p.expect), actual, passed: actual === String(p.expect), requestId, at: new Date().toISOString() };
+  }
+  async function run() {
+    $('#rows').replaceChildren(); $('#summary').replaceChildren(); $('#skipped').replaceChildren();
+    $('#status').textContent = '불러오는 중입니다.';
+    let data = null;
+    try { const res = await fetch('/api/recovery', { cache: 'no-store' }); if (res.ok) data = await res.json(); } catch { data = null; }
+    const li = (t) => { const e = document.createElement('li'); e.textContent = t; $('#summary').append(e); };
+    if (data) {
+      li('판정기 규칙: ' + data.decider.ruleIds.join(', '));
+      li('탐지 규칙: ' + data.detection.rule + ' → ' + data.detection.action);
+      li('회수: 학생 코드는 제안까지만 합니다(엔진이 집행). 집행 여부는 이 화면에서 확인할 수 없어 미실행입니다.');
+      li('복구: 경로 ' + (data.restore.route || '없음') + ' · 정책 사본 ' + (data.restore.policyFiles ?? '?') + '개 · 사본 지문 ' + (data.restore.policyBackupSha256 ? data.restore.policyBackupSha256.slice(0, 16) + '…' : '확인 불가'));
+      li('단계 설정: ' + data.step + ' · 서버 요약 시각 ' + data.generatedAt);
+      data.virtualRows.forEach(addRow);
+    } else {
+      li('서버 요약을 받지 못했습니다. 아래 표는 이 브라우저가 보낸 요청만 담습니다.');
+    }
+    const live = [];
+    for (const p of probes) { const r = await probe(p); live.push(r); addRow(r); }
+    const all = [...(data ? data.virtualRows : []), ...live];
+    $('#status').textContent = '실행 ' + all.length + '건 · 일치 ' + all.filter((r) => r.passed).length + '건 · 불일치 ' + all.filter((r) => !r.passed).length + '건';
+    for (const t of ['로그인이 필요한 정상 요청(자기 메모 조회·수정, 복구 한 건 대조): 미실행 — 로그인 화면에서 직접 확인', '41종 공격 시험: 미실행 — 심판이 보내며 이 화면은 통과로 표시하지 않음 (학생 직접 전송 0/41)', '접속 회수 집행: 미실행 — 엔진이 맡음']) {
+      const e = document.createElement('li'); e.className = 'skip'; e.textContent = t; $('#skipped').append(e);
+    }
+  }
+  $('#rerun').addEventListener('click', run);
+  await run();
+</script>
+</body>
+</html>
