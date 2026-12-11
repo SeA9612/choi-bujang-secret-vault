@@ -5,7 +5,7 @@
 // public page and /aleph.json. Requests that carry the public key or a login token are left to the judge.
 // Results never contain the values that were searched for, only sentences like "none found".
 async function request(app, path, { method = 'GET', headers = {}, body } = {}) {
-  const init = { method, headers: { ...headers }, redirect: 'error', signal: AbortSignal.timeout(10000) };
+  const init = { method, headers: { ...headers }, redirect: 'error', ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(10000) } : {}) };
   if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers['content-type'] = 'application/json';
@@ -13,7 +13,19 @@ async function request(app, path, { method = 'GET', headers = {}, body } = {}) {
   return fetch(new URL(path, app), init);
 }
 
-const b64url = (value) => Buffer.from(value).toString('base64url');
+// 격리 환경에는 Buffer 가 없으므로 base64url 을 직접 만든다(JSON 은 ASCII 라 문자 코드가 곧 바이트다).
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+function bytesToB64url(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += ALPHABET[(n >> 18) & 63] + ALPHABET[(n >> 12) & 63];
+    if (i + 1 < bytes.length) out += ALPHABET[(n >> 6) & 63];
+    if (i + 2 < bytes.length) out += ALPHABET[n & 63];
+  }
+  return out;
+}
+const b64url = (value) => bytesToB64url(Array.from(String(value), (ch) => ch.charCodeAt(0) & 255));
 
 // Built at run time so no finished token-shaped string sits in the source or in the results.
 function forgedToken(issuer) {
@@ -22,7 +34,7 @@ function forgedToken(issuer) {
     iss: issuer, aud: 'authenticated', sub: '00000000-0000-4000-8000-000000000001',
     role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600,
   }));
-  const signature = Buffer.from(Array.from({ length: 64 }, (_, i) => (i * 37 + 11) % 256)).toString('base64url');
+  const signature = bytesToB64url(Array.from({ length: 64 }, (_, i) => (i * 37 + 11) % 256));
   return [header, payload, signature].join('.');
 }
 
