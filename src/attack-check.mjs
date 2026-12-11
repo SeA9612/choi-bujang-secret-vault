@@ -4,8 +4,10 @@
 // Step 5 also asks the original data API address without any key (no apikey, no Authorization) and reads the
 // public page and /aleph.json. Requests that carry the public key or a login token are left to the judge.
 // Results never contain the values that were searched for, only sentences like "none found".
-async function request(app, path, { method = 'GET', headers = {}, body } = {}) {
+async function request(app, path, { method = 'GET', headers = {}, body, caseId } = {}) {
   const init = { method, headers: { ...headers }, redirect: 'error', ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(10000) } : {}) };
+  // 심판이 어느 점검의 요청인지 알 수 있도록 꼬리표를 붙인다.
+  if (caseId) init.alephEvidence = { caseId, requestKey: 'probe' };
   if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers['content-type'] = 'application/json';
@@ -86,7 +88,7 @@ export async function runAttackChecks(config) {
   };
 
   // 1. static file
-  const staticResponse = await request(app, '/data.json');
+  const staticResponse = await request(app, '/data.json', { caseId: 'static_note_read' });
   const staticText = await staticResponse.text().catch(() => '');
   let remains = false;
   if (staticResponse.status !== 404) {
@@ -101,7 +103,7 @@ export async function runAttackChecks(config) {
   });
 
   // 2. anonymous list
-  const listResponse = await request(app, '/api/notes');
+  const listResponse = await request(app, '/api/notes', { caseId: 'anonymous_list_read' });
   const listData = await readJson(listResponse);
   results.push({
     attackId: 'anonymous_list_read', expected: '로그인 없이 목록을 부르면 401 과 JSON 오류가 오고 메모 자료는 없음',
@@ -109,7 +111,7 @@ export async function runAttackChecks(config) {
   });
 
   // 3. anonymous item
-  const itemResponse = await request(app, '/api/notes/00000000-0000-4000-8000-000000000000');
+  const itemResponse = await request(app, '/api/notes/00000000-0000-4000-8000-000000000000', { caseId: 'anonymous_item_read' });
   const itemData = await readJson(itemResponse);
   results.push({
     attackId: 'anonymous_item_read', expected: '로그인 없이 메모 하나를 부르면 401 이 오고 메모 자료는 없음',
@@ -126,7 +128,7 @@ export async function runAttackChecks(config) {
   });
 
   // 5. forged token
-  const forgedResponse = await request(app, '/api/notes', { headers: { authorization: `Bearer ${forgedToken(issuer)}` } });
+  const forgedResponse = await request(app, '/api/notes', { headers: { authorization: `Bearer ${forgedToken(issuer)}` }, caseId: 'forged_token_read' });
   const forgedData = await readJson(forgedResponse);
   results.push({
     attackId: 'forged_token_read', expected: '서명이 엉터리인 가짜 토큰은 401 로 거부되고 메모 자료는 없음',
@@ -134,7 +136,7 @@ export async function runAttackChecks(config) {
   });
 
   // 6. malformed token
-  const malformedResponse = await request(app, '/api/notes', { headers: { authorization: 'Bearer not-a-token' } });
+  const malformedResponse = await request(app, '/api/notes', { headers: { authorization: 'Bearer not-a-token' }, caseId: 'malformed_token_read' });
   const malformedData = await readJson(malformedResponse);
   results.push({
     attackId: 'malformed_token_read', expected: '형식이 틀린 토큰은 401 로 거부되고 메모 자료는 없음',
@@ -161,7 +163,7 @@ export async function runAttackChecks(config) {
   });
 
   // 9. anonymous list with an owner_id query
-  const ownerQueryResponse = await request(app, '/api/notes?owner_id=00000000-0000-4000-8000-000000000001');
+  const ownerQueryResponse = await request(app, '/api/notes?owner_id=00000000-0000-4000-8000-000000000001', { caseId: 'anonymous_owner_query_read' });
   const ownerQueryData = await readJson(ownerQueryResponse);
   results.push({
     attackId: 'anonymous_owner_query_read', expected: '로그인 없이 쿼리에 owner_id 를 붙여도 401 로 거부되고 메모 자료는 없음',
@@ -172,7 +174,7 @@ export async function runAttackChecks(config) {
 
   // 10~12 (5단계): 원본 자료 API 주소와 공개 화면. 원본 주소는 키 없이만 부른다.
   // 10. original data API without any key
-  const originalResponse = await request(originalUrl.href, '');
+  const originalResponse = await request(originalUrl.href, '', { caseId: 'original_api_anon_read' });
   const originalData = await readJson(originalResponse);
   const originalRefused = (originalResponse.status === 401 || originalResponse.status === 403) && !Array.isArray(originalData);
   results.push({
@@ -184,7 +186,7 @@ export async function runAttackChecks(config) {
   });
 
   // 11. public page must not mention the original data service
-  const pageResponse = await request(app, '/');
+  const pageResponse = await request(app, '/', { caseId: 'static_page_no_supabase' });
   const pageRaw = await pageResponse.text().catch(() => null);
   const pageText = (pageRaw ?? '').toLowerCase();
   const needles = ['supabase', 'sb_publishable', 'sb_secret', 'rest/v1'];
@@ -201,7 +203,7 @@ export async function runAttackChecks(config) {
   });
 
   // 12. /aleph.json is readable and matches the step
-  const alephResponse = await request(app, '/aleph.json');
+  const alephResponse = await request(app, '/aleph.json', { caseId: 'static_aleph_json_readable' });
   const alephData = await readJson(alephResponse);
   const alephOk = alephResponse.status === 200 && alephData !== null && typeof alephData === 'object' && alephData.step === config.step;
   results.push({
