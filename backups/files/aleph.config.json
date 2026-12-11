@@ -1,0 +1,21 @@
+{
+  "step": 10,
+  "repoUrl": "https://github.com/SeA9612/choi-bujang-secret-vault",
+  "publicAppUrl": "https://choi-bujang-secret-vault-six-gamma.vercel.app",
+  "sampleMarker": "SAMPLE_NOTE_1",
+  "judgeIssuer": "https://aleph-judge-production.up.railway.app/defense/judge",
+  "identityProvider": {
+    "issuer": "https://otflwiocrgxbpdbusnwo.supabase.co/auth/v1",
+    "audience": "authenticated",
+    "jwksUrl": "https://otflwiocrgxbpdbusnwo.supabase.co/auth/v1/.well-known/jwks.json"
+  },
+  "allowedRoutes": [
+    "GET /api/notes/:id",
+    "PUT /api/notes/:id",
+    "DELETE /api/notes/:id",
+    "POST /api/session",
+    "DELETE /api/session"
+  ],
+  "originalApiUrl": "https://otflwiocrgxbpdbusnwo.supabase.co/rest/v1/notes",
+  "restoreRoute": null
+}

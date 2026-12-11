@@ -1,0 +1,13 @@
+{
+  "schema": "aleph.policy-backup.v1",
+  "files": {
+    "src/decider.mjs": "1671351465ed294da728eefe3418261b745999fe89b35bff4670637d4d92e9e0",
+    "src/detect.mjs": "d8fd560106805b04936739707e0e9385d718c4aa9c772934ceafb6c04f9c0d79",
+    "aleph.config.json": "59bfd9daaa05974930921a796a9dbac5c4cfa2fa70f9b0dad27b24486ce475c6",
+    "sql/01_notes_table.sql": "99db62307392dfece870170b43c413a8d4f4a9d846b8d2d401d78a2cdc4c7149",
+    "sql/02_notes_write_grant.sql": "bb9dbe8aa52be536b1e6d14ff96a6713b8e3ad5ebdcfc5b096fa4e1563c73b84",
+    "sql/03_notes_owner_rls.sql": "85110005eb70b981a80d5607faf74e3e82c94b8e02efc08ccfad68c98cb93bc9",
+    "sql/04_notes_direct_access_revoke.sql": "21fccaa0db7f27ca870b005b135d44eccbb35845b361f2c07917e36c6628c92b"
+  },
+  "manifestSha256": "60af92c55d849b78f91af304c7db744f4fd13a8007aad35bc1c8e4645037b343"
+}

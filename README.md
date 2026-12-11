@@ -2,6 +2,12 @@
 
 ## 단계 기록
 
+### 10단계 — 백업에서 자료실을 되살립니다 (2026-12-11)
+
+- 작동하는 기능: `scripts/backup.mjs`가 안전 정책(1~9단계 접근 규칙 `src/decider.mjs`·`src/detect.mjs`, `aleph.config.json`의 허용 경로, DB 접근 정책 `sql/*.sql`)의 사본을 `backups/files/`에 만들고 파일별 SHA-256 지문 목록(`backups/policy-manifest.json`)을 남긴다(`npm run backup:create`). 복원은 사본을 먼저 다시 읽어 지문을 검증하고(`npm run backup:verify`), 지정한 대상 파일 하나만 되돌린다(`npm run backup:restore -- src/decider.mjs`). 감사 기록 `backups/audit.log`는 추가만 하고 복원해도 지우지 않는다. 비밀값처럼 보이는 내용이 있으면 사본을 만들지 않는다. 사본은 침해 전에 만들어 둔 것이어야 하며, 이미 바뀐 파일로 다시 `create`하면 안 된다. 메모 본문(DB 자료)은 사본에 넣지 않는다. 복구용 웹 경로는 만들지 않았다(`restoreRoute`는 null). 공개 경로가 하나 더 생기면 그 자체가 공격면이기 때문이다. `step`은 10이다.
+- 다시 실행하는 방법: `npm run backup:drill` — 판정기를 일부러 바꾸고, 검증된 사본에서 그 파일만 복원한 뒤, 6~9단계 정상·거부 요청(기기 등록, 다시 확인, 메모 한 건 허용, 목록·공지 쓰기 거부, 조회 폭주 탐지)을 다시 확인한다.
+- 남은 약점: DB에 저장된 메모의 백업·복구는 Supabase 쪽 기능에 달려 있고 여기서 하지 않았다. 사본이 같은 저장소 안에 있어 저장소 전체가 침해되면 사본도 믿을 수 없다. 이 연습은 심판 판정이 아니다.
+
 ### 9단계 — 도플갱어를 찾고 권한을 거둡니다 (2026-12-11)
 
 - 작동하는 기능: `src/detect.mjs`의 `detect(events)`가 같은 `identity.sub`의 `GET` 사건이 어느 10분 구간에서든 120건을 넘으면(121건부터) `{ action: 'propose_revocation', reasonCode: 'burst_read', subject }`를 돌려주고, 그 밖에는 `{ action: 'observe' }`를 돌려준다. 정확히 120건, 다른 사용자 사건 합산, 10분 밖으로 흩어진 사건은 회수 제안 대상이 아니다. 사건 모양은 `docs/DETECT_EVENTS.md` 그대로이고 사용자 번호는 엔진이 검증한 `identity.sub`만 쓴다. `step`은 9다.
