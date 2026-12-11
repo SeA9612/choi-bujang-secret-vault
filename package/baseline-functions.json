@@ -1,6 +1,14 @@
 {
   "version": 1,
   "starter": "ChoiTimo/aleph-defense-starter",
-  "functions": ["api/notes.js"],
-  "allowedNew": ["api/ai.js", "api/threat-intel.js", "api/session.js"]
+  "functions": [
+    "api/notes.js"
+  ],
+  "allowedNew": [
+    "api/ai.js",
+    "api/threat-intel.js",
+    "api/session.js",
+    "api/restore.js",
+    "api/device.js"
+  ]
 }

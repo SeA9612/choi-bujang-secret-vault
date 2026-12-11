@@ -2,6 +2,12 @@
 
 ## 단계 기록
 
+### 11단계 — 나만의 접속 앱을 완성합니다 (2026-12-11)
+
+- 작동하는 기능: (1) 설치형 웹앱 설정: `public/manifest.webmanifest`(앱 이름·아이콘·standalone), `public/icon.svg`, 오프라인 안내 `public/offline.html`, 서비스 워커 `public/sw.js`. 서비스 워커는 오프라인 안내 페이지 하나만 보관하고 `/api/*` 응답·토큰·메모는 저장하지 않는다. 앱으로 설치했다는 표시만으로 기기가 확인됐다고 보지 않는다. 따로 설치하는 접속 프로그램은 없다. (2) 기기 승인 상태: `GET /api/device`가 이 기기의 상태(`unregistered`·`pending`·`approved`·`revoked`)를, `POST /api/device`가 승인 요청(pending 한 줄)을 처리한다. 기기 식별은 서버가 준 HttpOnly 쿠키의 SHA-256 지문이며 `public.device_approvals`(`sql/06_device_approvals.sql`)에만 저장한다. 요청 버튼은 승인을 만들지 않고, `approved`는 서버 쪽 표를 운영자가 바꿀 때만 생긴다. 브라우저 저장소에는 기기 키가 없다(로그인 토큰은 3단계부터 세션 저장소에 있다). (3) 화면(`public/index.html`)은 로그인 뒤 `/api/device`가 `approved`일 때만 `/api/notes`를 불러 자료를 보여 준다. 그 전에는 자료 요청 자체를 보내지 않는다. 자료 API(`/api/notes`)의 로그인·소유자·구역 검사와 판정기 규칙은 그대로다. `step`은 11이다.
+- 다시 실행하는 방법: `sql/06_device_approvals.sql`을 Supabase SQL Editor(학습 DB)에서 한 번 실행한다. 로그인하면 승인 전 화면이 나온다. 승인 요청 뒤 SQL Editor에서 `select user_id, left(device_hash,12), status from public.device_approvals;`로 요청을 확인하고 `update public.device_approvals set status='approved', decided_at=now() where user_id='<사용자 번호>' and device_hash like '<지문 앞부분>%';`로 승인한 뒤 「상태 다시 확인」을 누르면 기존 화면이 열린다. 로컬 시험: `npm run test:r5`, `npm run test:package`, `npm run decider:test`.
+- 남은 약점: 이 승인 표는 화면이 자료를 열지 말지 정하는 앱 쪽 승인이다. 자료 API는 심판·반 엔진이 로그인 토큰으로 직접 부르므로 이 쿠키로 막지 않는다(엔진의 기기 등록과 판정기의 `deviceRegistered` 규칙이 맡는다). 요청 서명(경로·본문 변경 방지)은 이 저장소에서 구현하지 않았다. 쿠키는 같은 브라우저를 쓰는 다른 사람이 로그인하면 사용자 번호가 달라 별도 승인이 필요하다. 이 시험은 심판 판정이 아니다. 화면 확인(승인 전 자료 없음·승인 뒤 정상)은 **미실행**이다.
+
 ### 10단계 — 백업에서 자료실을 되살립니다 (2026-12-11)
 
 - 작동하는 기능: (1) 정책 사본: `scripts/backup.mjs`가 안전 정책(1~9단계 접근 규칙 `src/decider.mjs`·`src/detect.mjs`, `aleph.config.json`의 허용 경로, DB 접근 정책 `sql/*.sql`)을 `backups/files/`에 복사하고 파일별 SHA-256 지문(`backups/policy-manifest.json`)을 남긴다(`npm run backup:create`). 복원 전에 사본을 다시 읽어 지문을 검증하고(`npm run backup:verify`), 지정한 파일 하나만 되돌린다(`npm run backup:restore -- src/decider.mjs`). 감사 기록 `backups/audit.log`는 추가만 한다. (2) 메모 한 건 복구: `POST /api/restore` (`aleph.config.json`의 `restoreRoute`). 본문 `{ "id": "<메모 UUID>", "dryRun": true|false }`. 로그인한 사용자가 자기 메모 한 건만 비공개 사본 테이블 `notes_backup`에서 되돌린다. 사본은 메모를 처음 만들 때(`POST /api/notes`) 한 번 남고, 이후 변조(`PUT`)·삭제(`DELETE`)로는 바뀌지 않는다. 감사 기록 테이블 `notes_restore_audit`는 추가·조회만 가능하다. `step`은 10이다.

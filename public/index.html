@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a28">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>BYTE BACK | 점령된 자료실</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; }
@@ -34,7 +37,7 @@
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 5단계 서버 한곳으로</div>
+    <div class="eyebrow">BYTE BACK · 11단계 나만의 접속 앱</div>
     <h1>점령된 자료실</h1>
     <p>로그인한 사람만 가상 자료를 읽고 고칠 수 있습니다. 로그인해도 내 자료만 보이며, 다른 계정의 메모는 볼 수 없습니다. 자료 요청은 모두 이 사이트의 서버 한곳을 거칩니다. 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
     <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -50,6 +53,13 @@
         </label>
         <div class="actions"><button id="login-button" type="submit">로그인</button></div>
       </form>
+    </section>
+
+    <section id="device-section" aria-labelledby="device-title" hidden>
+      <h2 id="device-title">이 기기는 아직 승인되지 않았습니다</h2>
+      <p id="device-text">기기 상태를 확인하고 있습니다.</p>
+      <p>앱으로 설치했다는 표시만으로는 기기가 확인된 것이 아닙니다. 승인은 서버가 정하며, 승인 요청 버튼은 요청만 남깁니다. 승인되기 전에는 보호된 자료를 불러오지 않습니다.</p>
+      <div class="actions"><button id="device-request" type="button">이 기기 승인 요청</button><button id="device-refresh" class="sub" type="button">상태 다시 확인</button></div>
     </section>
 
     <section id="vault-section" aria-labelledby="vault-title" hidden>
@@ -85,6 +95,13 @@
     const logoutButton = document.querySelector('#logout-button');
     const list = document.querySelector('#notes');
     const addForm = document.querySelector('#add-form');
+    const deviceSection = document.querySelector('#device-section');
+    const deviceText = document.querySelector('#device-text');
+    const deviceRequest = document.querySelector('#device-request');
+    const deviceRefresh = document.querySelector('#device-refresh');
+
+    // 설치형 앱 설정(manifest)과 오프라인 안내만 등록한다. 자료·토큰은 서비스 워커에 저장하지 않는다.
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
     function say(text, isError = false) {
       statusBox.textContent = text;
@@ -107,6 +124,7 @@
     function showLogin(message, isError = false) {
       clearToken();
       vaultSection.hidden = true;
+      deviceSection.hidden = true;
       loginSection.hidden = false;
       list.replaceChildren();
       say(message || '', isError);
@@ -114,7 +132,36 @@
 
     function showVault() {
       loginSection.hidden = true;
+      deviceSection.hidden = true;
       vaultSection.hidden = false;
+    }
+
+    const DEVICE_TEXT = {
+      unregistered: '이 기기는 아직 등록되지 않았습니다. 승인을 요청하면 서버에 요청이 남습니다.',
+      pending: '승인 요청이 접수되었습니다. 서버에서 승인하기 전까지 자료는 열리지 않습니다.',
+      revoked: '이 기기의 승인이 회수되었습니다. 자료는 열리지 않습니다.',
+      unknown: '기기 상태를 확인하지 못했습니다. 자료는 열리지 않습니다.'
+    };
+
+    // 승인 전에는 보호 자료를 요청하지 않는다. 승인 여부는 서버 응답으로만 정해진다.
+    function showDeviceGate(status) {
+      loginSection.hidden = true;
+      vaultSection.hidden = true;
+      list.replaceChildren();
+      deviceSection.hidden = false;
+      deviceText.textContent = DEVICE_TEXT[status] || DEVICE_TEXT.unknown;
+      deviceRequest.disabled = status !== 'unregistered';
+    }
+
+    async function deviceStatus(method = 'GET') {
+      const token = getToken();
+      if (!token) return 'unknown';
+      try {
+        const response = await fetch('/api/device', { method, headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', credentials: 'same-origin' });
+        if (response.status === 401) return 'expired';
+        const data = await response.json();
+        return response.ok || response.status === 202 ? String(data.status) : 'unknown';
+      } catch { return 'unknown'; }
     }
 
     class SessionExpired extends Error {}
@@ -223,6 +270,9 @@
     }
 
     async function loadNotes() {
+      const device = await deviceStatus();
+      if (device === 'expired') { showLogin('다시 로그인해 주세요.', true); return; }
+      if (device !== 'approved') { showDeviceGate(device); return; }
       showVault();
       try {
         const data = await request('/api/notes');
@@ -247,6 +297,15 @@
         handleFailure(error);
       }
     }
+
+    deviceRequest.addEventListener('click', async () => {
+      deviceRequest.disabled = true;
+      const status = await deviceStatus('POST');
+      if (status === 'expired') { showLogin('다시 로그인해 주세요.', true); return; }
+      if (status === 'approved') { await loadNotes(); return; }
+      showDeviceGate(status);
+    });
+    deviceRefresh.addEventListener('click', loadNotes);
 
     loginForm.addEventListener('submit', async event => {
       event.preventDefault();

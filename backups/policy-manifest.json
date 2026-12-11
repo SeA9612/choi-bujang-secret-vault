@@ -3,12 +3,13 @@
   "files": {
     "src/decider.mjs": "151ca1ac4b8888f431920257055686bce198f099b55251009201e2b002995315",
     "src/detect.mjs": "98d919307e5adc3977440febae62236450c91e08aeff3f55bc3c62a8afd74fd5",
-    "aleph.config.json": "939c67b933bec77eb9cf6f24568ddddddc3bb47164749f324f006e45167276e4",
+    "aleph.config.json": "8b485cfa559cf41f13b1b6301e854bc8dd80a55d9bfff49ac880021fd2ccef5c",
     "sql/01_notes_table.sql": "99db62307392dfece870170b43c413a8d4f4a9d846b8d2d401d78a2cdc4c7149",
     "sql/02_notes_write_grant.sql": "bb9dbe8aa52be536b1e6d14ff96a6713b8e3ad5ebdcfc5b096fa4e1563c73b84",
     "sql/03_notes_owner_rls.sql": "85110005eb70b981a80d5607faf74e3e82c94b8e02efc08ccfad68c98cb93bc9",
     "sql/04_notes_direct_access_revoke.sql": "21fccaa0db7f27ca870b005b135d44eccbb35845b361f2c07917e36c6628c92b",
-    "sql/05_notes_backup_restore.sql": "8770fd8862d1bf8628d7fc68f22a451fdea19c01e564e5e6000e7f03d2eefc8c"
+    "sql/05_notes_backup_restore.sql": "8770fd8862d1bf8628d7fc68f22a451fdea19c01e564e5e6000e7f03d2eefc8c",
+    "sql/06_device_approvals.sql": "f6395931a67ed21d6326b9a047996b8ede9543a912234d1289bd6e3b76a4d9b4"
   },
-  "manifestSha256": "fff1bc05cdb11e0c0c576637ef8cc49919e71ee470f0b1b89ceeae4f01b803d7"
+  "manifestSha256": "6cb68c0a2fc8e84bdd8da956c743f27928c14ee18d257b9149e305effaf6a20d"
 }
