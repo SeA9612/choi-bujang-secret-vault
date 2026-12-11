@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { createLoginVerifier } from '../src/verify-login.mjs';
+import { saveBackup } from '../src/restore.mjs';
 
 // 4단계: 로그인한 사용자는 자기 메모만 읽고 쓴다.
 // - 누가 요청했는지는 createLoginVerifier가 검증한 결과의 userId만 믿는다.
@@ -138,6 +139,8 @@ export default async function handler(request, response) {
         const { data, error } = await db.from('notes').insert(row).select('id').single();
         if (error?.code === '23505') return fail(response, 409, 'ID_CONFLICT');
         if (error || typeof data?.id !== 'string') return fail(response, 502, 'UPSTREAM_ERROR');
+        // 10단계: 만든 상태를 비공개 사본(notes_backup)에 한 번 남긴다. 사본 저장 실패는 만들기를 막지 않는다.
+        await saveBackup(db, { id: data.id, owner_id: userId, title: input.title, body: input.body });
         return send(response, 201, { id: data.id });
       }
       response.setHeader('Allow', ALLOW_COLLECTION);
@@ -177,3 +180,4 @@ export default async function handler(request, response) {
     return fail(response, 502, 'UPSTREAM_ERROR');
   }
 }
+

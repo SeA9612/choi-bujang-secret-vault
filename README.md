@@ -4,9 +4,13 @@
 
 ### 10단계 — 백업에서 자료실을 되살립니다 (2026-12-11)
 
-- 작동하는 기능: `scripts/backup.mjs`가 안전 정책(1~9단계 접근 규칙 `src/decider.mjs`·`src/detect.mjs`, `aleph.config.json`의 허용 경로, DB 접근 정책 `sql/*.sql`)의 사본을 `backups/files/`에 만들고 파일별 SHA-256 지문 목록(`backups/policy-manifest.json`)을 남긴다(`npm run backup:create`). 복원은 사본을 먼저 다시 읽어 지문을 검증하고(`npm run backup:verify`), 지정한 대상 파일 하나만 되돌린다(`npm run backup:restore -- src/decider.mjs`). 감사 기록 `backups/audit.log`는 추가만 하고 복원해도 지우지 않는다. 비밀값처럼 보이는 내용이 있으면 사본을 만들지 않는다. 사본은 침해 전에 만들어 둔 것이어야 하며, 이미 바뀐 파일로 다시 `create`하면 안 된다. 메모 본문(DB 자료)은 사본에 넣지 않는다. 복구용 웹 경로는 만들지 않았다(`restoreRoute`는 null). 공개 경로가 하나 더 생기면 그 자체가 공격면이기 때문이다. `step`은 10이다.
-- 다시 실행하는 방법: `npm run backup:drill` — 판정기를 일부러 바꾸고, 검증된 사본에서 그 파일만 복원한 뒤, 6~9단계 정상·거부 요청(기기 등록, 다시 확인, 메모 한 건 허용, 목록·공지 쓰기 거부, 조회 폭주 탐지)을 다시 확인한다.
-- 남은 약점: DB에 저장된 메모의 백업·복구는 Supabase 쪽 기능에 달려 있고 여기서 하지 않았다. 사본이 같은 저장소 안에 있어 저장소 전체가 침해되면 사본도 믿을 수 없다. 이 연습은 심판 판정이 아니다.
+- 작동하는 기능: (1) 정책 사본: `scripts/backup.mjs`가 안전 정책(1~9단계 접근 규칙 `src/decider.mjs`·`src/detect.mjs`, `aleph.config.json`의 허용 경로, DB 접근 정책 `sql/*.sql`)을 `backups/files/`에 복사하고 파일별 SHA-256 지문(`backups/policy-manifest.json`)을 남긴다(`npm run backup:create`). 복원 전에 사본을 다시 읽어 지문을 검증하고(`npm run backup:verify`), 지정한 파일 하나만 되돌린다(`npm run backup:restore -- src/decider.mjs`). 감사 기록 `backups/audit.log`는 추가만 한다. (2) 메모 한 건 복구: `POST /api/restore` (`aleph.config.json`의 `restoreRoute`). 본문 `{ "id": "<메모 UUID>", "dryRun": true|false }`. 로그인한 사용자가 자기 메모 한 건만 비공개 사본 테이블 `notes_backup`에서 되돌린다. 사본은 메모를 처음 만들 때(`POST /api/notes`) 한 번 남고, 이후 변조(`PUT`)·삭제(`DELETE`)로는 바뀌지 않는다. 감사 기록 테이블 `notes_restore_audit`는 추가·조회만 가능하다. `step`은 10이다.
+- 복원 대상 메모(시험 계정 B): 서비스 `notes`, 경로 `POST /api/restore`, 메모 ID `8b3f2c1e-5d4a-4e7b-9a6c-0f1e2d3c4b5a`(시험 계정 B가 이 ID로 `POST /api/notes`를 해서 만든 가상 메모 한 건). 소유자는 로그인으로 확인한 B의 사용자 번호이고, 요청 본문의 소유자 값은 읽지 않는다.
+- 실행 전 확인(복원 버전·변경 범위): 먼저 `dryRun: true`로 부른다. 응답의 `before`가 `tampered`(내용이 바뀜)·`deleted`(지워짐)·`unchanged`(그대로)로 바뀔 항목을 알려 주고 아무것도 바꾸지 않는다. 정책 사본은 `npm run backup:verify`로 복원할 버전(지문 목록)을 먼저 확인한다.
+- 중단 조건: 사본이 없으면 `404 NO_BACKUP`, 사본 지문이 맞지 않으면 `409 BACKUP_UNVERIFIED`, 다른 사람 소유면 `404`로 멈추고 아무것도 쓰지 않는다. 정책 사본이 없거나 지문이 맞지 않으면 `backup:restore`도 멈춘다.
+- 대조: 되돌린 뒤 같은 한 건을 다시 읽어 ID·소유자·내용 해시(`sha256(id \n owner_id \n title \n body)`)가 사본과 같을 때만 `200 { restored: true, ownerMatches: true }`를 돌려준다. 다르면 `409 RESTORE_MISMATCH`다. 다른 메모와 감사 기록은 건드리지 않는다.
+- 복구 뒤 재시험 순서(1~9단계 정상·금지): (a) `npm run backup:drill` — 판정기 복원 뒤 6~9단계 정상·거부 요청을 다시 실행한다(로컬 연습). (b) `npm run test:restore` — 가상 DB로 복구 한 건의 ID·소유자·해시 대조를 확인한다. (c) `npm run bundle`로 1~5단계 금지 요청(로그인 없음·가짜 토큰·원본 API 직접 호출 등) 점검을 배포 주소에 다시 보낸다. 1~5단계의 정상 요청(자기 메모 조회·수정)은 계정 A로 화면에서 직접 확인한다. 실행하지 않은 시험은 미실행으로 남긴다. 이 문서 작성 시점에 (c)와 화면 확인은 **미실행**이다.
+- 남은 약점: 사본은 만들 때의 상태라 이후의 정상 수정도 복구하면 되돌아간다. 같은 ID를 다른 사용자가 다시 만들면 사본이 새 소유자 것으로 바뀐다. 정책 사본이 같은 저장소에 있어 저장소가 침해되면 사본도 믿을 수 없다. 모든 시험은 연습이며 심판 판정이 아니다.
 
 ### 9단계 — 도플갱어를 찾고 권한을 거둡니다 (2026-12-11)
 

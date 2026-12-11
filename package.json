@@ -14,7 +14,8 @@
     "backup:create": "node scripts/backup.mjs create",
     "backup:verify": "node scripts/backup.mjs verify",
     "backup:drill": "node scripts/backup.mjs drill",
-    "backup:restore": "node scripts/backup.mjs restore"
+    "backup:restore": "node scripts/backup.mjs restore",
+    "test:restore": "node --test test/restore.test.mjs"
   },
   "engines": {
     "node": ">=22"
