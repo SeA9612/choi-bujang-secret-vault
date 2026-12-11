@@ -217,8 +217,9 @@ test('step 5 attack check: a 200 empty list from the original API and an upperca
 });
 
 test('attack check rejects other steps and a missing issuer', async () => {
-  await assert.rejects(() => runAttackChecks({ ...config5, step: 6 }));
+  await assert.rejects(() => runAttackChecks({ ...config5, step: 13 }));
   await assert.rejects(() => runAttackChecks({ ...config, step: 2 }));
   await assert.rejects(() => runAttackChecks({ ...config, step: 1 }));
   await assert.rejects(() => runAttackChecks({ ...config, identityProvider: null }));
 });
+

@@ -2,6 +2,12 @@
 
 ## 단계 기록
 
+### 6단계 — 등록한 기기만 자료실에 들어옵니다 (2026-12-11)
+
+- 작동하는 기능: `src/decider.mjs`의 `decide(request)`가 `request.deviceRegistered`가 정확히 `true`일 때만 `allow`(`approved`)를 돌려준다. `false`이거나 값이 없거나 오류가 나면 `deny`와 이유 코드 `device_not_registered`로 거부한다. 규칙 ID는 `device_registered`다. 계약에 없는 값(`request.role`·`identity`·`device`)은 읽지 않는다. `aleph.config.json`의 `step`은 6이다. 새 접속 프로그램이나 키 파일은 없다.
+- 다시 실행하는 방법: `npm run decider:test` — 「등록 기기의 정상 요청」은 `allow`로 통과하고 「미등록 기기의 가상 요청」은 `deny`·`device_not_registered`로 거부되어야 한다. 이 시험은 가상 요청 연습이며 심판 판정이 아니다. 미등록 기기 공격은 심판이 시험한다.
+- 남은 약점: 실제 기기 등록 확인은 제공 엔진이 한다. 이 판정기는 엔진이 전달한 `deviceRegistered` 값만 믿는다.
+
 ### 5단계 — 자료 요청을 서버 한곳으로 모읍니다 (2026-12-04)
 
 - 작동하는 기능: 화면(`public/index.html`)은 원래부터 원본 자료 서비스를 직접 부르지 않고 서버 함수 `/api/notes`, `/api/session`만 부른다(제작 1에서 확인한 결과 직접 호출은 '없음'). `aleph.config.json`의 `step`은 5다. 자체 점검(`src/attack-check.mjs`)은 12개로 늘었다. `sql/04_notes_direct_access_revoke.sql`로 공개 키·로그인 사용자·PUBLIC 의 직접 권한을 다시 회수해 확인하고, 서버 전용 키(`service_role`)의 권한 중 권한 표에 보이면서 쓰지 않는 세 개(references·trigger·truncate)도 회수한다. 이 SQL은 사용자가 학습 DB 에서 직접 실행한다.
@@ -71,3 +77,4 @@ curl -s -w "\n%{http_code}\n" https://choi-bujang-secret-vault-six-gamma.vercel.
 [AGENTS.md](AGENTS.md)를 먼저 읽히고 한 번에 한 제작 단위만 요청하세요. 2단계부터는 자료 보호를 구현할 때 `public/data.json`을 복사하는 1단계 빌드 흐름도 함께 바꿔야 합니다. 3단계 이후의 로그인, 허용 경로, 5단계의 원본 API 주소, 6단계 이후 정책 규칙은 해당 단계 원고와 계약에 맞춰 추가합니다. 비밀번호·토큰·서버 전용 키·실제 학생 기록을 코드, Git, 제출 묶음에 넣지 않습니다.
 
 `src/decider.mjs`와 `src/detect.mjs`의 로컬 시험은 반 엔진이나 운영 심판의 결과가 아닙니다. 1단계 이후 제출 묶음 계약 `aleph.defense.submission.v2`는 `scripts/bundle.mjs`에 남아 있으며, 코딩 도구가 해당 단계의 최신 배포 주소와 Git 원격을 맞춘 뒤 사용합니다.
+
