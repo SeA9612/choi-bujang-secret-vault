@@ -1,0 +1,22 @@
+[
+  {
+    "name": "원격 조회 구문(jndi) 삽입",
+    "condition": "요청 머리글(useragent 등)이나 주소 인자에 ${jndi:ldap://...} 처럼 완결된 원격 조회 구문이 들어 있음(대소문자·URL 인코딩·중첩 표기 포함)",
+    "evidence": "CVE-2021-44228(Log4Shell) 형태 요청이며 MITRE ATT&CK T1190 Exploit Public-Facing Application 에 해당"
+  },
+  {
+    "name": "머리글·주소 동시 삽입",
+    "condition": "같은 원격 조회 구문이 머리글과 주소 인자에 함께 있거나 여러 번 반복됨",
+    "evidence": "CVE-2021-44228 악용 시도에서 보이는 반복 주입 형태로 MITRE ATT&CK T1190 의 확신 강화 신호"
+  },
+  {
+    "name": "알려진 취약점 점검 도구 흔적",
+    "condition": "요청 머리글·주소에 알려진 취약점 점검 도구 이름(nuclei, log4j-scan, zgrab 등)이 있으나 완결된 조회 구문은 없음",
+    "evidence": "MITRE ATT&CK T1190 및 T1595.002 Vulnerability Scanning: 점검 흔적만으로는 알림 근거"
+  },
+  {
+    "name": "단발 의심 표기",
+    "condition": "CVE 번호, jndi 단어, 중괄호 조각 등이 완결된 조회 구문 없이 한두 번만 나타남",
+    "evidence": "MITRE ATT&CK T1190 의 약한 신호: 구문이 없으면 차단 근거 아님, 알림까지만"
+  }
+]
