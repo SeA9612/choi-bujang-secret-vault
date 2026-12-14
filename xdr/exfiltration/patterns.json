@@ -1,0 +1,22 @@
+[
+  {
+    "name": "처음 보는 목적지로 대용량 전송",
+    "condition": "평소 목적지가 아닌 곳으로 수십 MB 이상 또는 수십 건 이상의 자료가 한꺼번에 나감",
+    "evidence": "MITRE ATT&CK T1048 Exfiltration Over Alternative Protocol: 비정상 목적지로의 대량 반출"
+  },
+  {
+    "name": "같은 목적지 반복 전송",
+    "condition": "같은 목적지로 대용량 전송이 5회 이상 반복되거나 업무 시간 밖에 이어짐",
+    "evidence": "MITRE ATT&CK T1041 Exfiltration Over C2 Channel: 명령 통로로 반복 반출"
+  },
+  {
+    "name": "압축 파일 외부 반출",
+    "condition": "압축 파일이 처음 보는 주소로 올라가거나 연속·중복 전송됨",
+    "evidence": "MITRE ATT&CK T1048: 압축한 자료의 외부 반출"
+  },
+  {
+    "name": "단발 의심 표기",
+    "condition": "작은 용량, 실패한 전송, 수업 자료 주소로의 동기화처럼 한 번뿐이고 규모가 작음",
+    "evidence": "MITRE ATT&CK T1048/T1041 의 약한 신호: 규모·반복이 없으면 알림까지만"
+  }
+]
