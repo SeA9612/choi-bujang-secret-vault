@@ -1,0 +1,22 @@
+[
+  {
+    "name": "평범한 계정의 관리자 그룹 추가",
+    "condition": "평범한 계정이 관리자 그룹(administrators)에 추가되거나 같은 주소에서 여러 계정이 한꺼번에 추가됨",
+    "evidence": "MITRE ATT&CK T1078 Valid Accounts: 정상 계정을 이용한 권한 상승"
+  },
+  {
+    "name": "관리자 명령 직후 실행",
+    "condition": "관리자 그룹 추가·권한 변경 직후 관리자 명령이 실행되거나 다른 계정 권한으로 실행됨",
+    "evidence": "MITRE ATT&CK T1068 Exploitation for Privilege Escalation: 권한 상승 뒤 명령 실행"
+  },
+  {
+    "name": "낯선 주소·시각의 권한 상승",
+    "condition": "처음 보는 주소나 업무 시간 밖에 관리자 권한으로 바뀌거나 관리자 그룹을 들락거림",
+    "evidence": "MITRE ATT&CK T1078/T1068: 낯선 출처의 권한 변경은 탈취 신호"
+  },
+  {
+    "name": "단발 의심 표기",
+    "condition": "권한 상승 창 취소, 관리자 아닌 그룹 추가, 조회만 한 경우처럼 한 번뿐이고 변경이 없음",
+    "evidence": "MITRE ATT&CK T1078/T1068 의 약한 신호: 관리자 권한 변경이 없으면 알림까지만"
+  }
+]
