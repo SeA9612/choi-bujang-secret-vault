@@ -788,13 +788,13 @@ function buildActionView(input) {
 const SCAN_STATUS_TEXT = {
   complete: '모두 조회(complete) - 허용된 공개 패키지를 모두 조회했습니다.',
   partial: '일부 조회 실패(partial) - 일부 결과입니다. 확인 불가 패키지가 남아 있어 전체 결과로 보지 마세요.',
-  not_checked: '아직 조회 안 함(not_checked) - 조회하도록 허용된 패키지가 없습니다. 취약점이 없다는 뜻이 아닙니다.',
-  not_configured: '조회 준비 미완료(not_configured) - 프로젝트가 아직 설정되지 않았습니다. 취약점이 없다는 뜻이 아닙니다.',
+  not_checked: '아직 조회 안 함(not_checked) - 승인된 공개 조회 대상 패키지가 없어 조회하지 않았습니다. 취약점이 없다는 뜻이 아닙니다.',
+  not_configured: '조회 준비 미완료(not_configured) - 조회 대상 프로젝트 설정이 필요합니다. 설정은 담당자가 준비합니다. 취약점이 없다는 뜻이 아닙니다.',
   unverifiable: 'lock 파일 확인 불가(unverifiable) - 설치 목록을 확인할 수 없습니다. 취약점이 없다는 뜻이 아닙니다.',
 };
 const PACKAGE_STATUS_TEXT = {
   known_vulnerabilities: '알려진 항목 있음(known_vulnerabilities) - 알려진 취약점이 있습니다.',
-  none_found: '알려진 항목 없음(none_found) - 조회 시각 기준이며 안전을 보장하지 않습니다.',
+  none_found: '알려진 항목 없음(none_found) - 조회 시각에 OSV 조회 범위에서 알려진 항목이 없다는 뜻이며, 안전을 보장하지 않습니다.',
   unverifiable: '조회 확인 불가(unverifiable) - 취약점이 없다는 뜻이 아닙니다.',
 };
 
@@ -853,15 +853,15 @@ function buildVulnerabilitiesView(input) {
   root.appendChild(make('p', '연결 상태: ' + modeText(source.mode || 'unknown')));
   root.appendChild(make('p', '전체 조회 상태: ' + SCAN_STATUS_TEXT[data.status], { 'data-student-scan': data.status, role: 'status' }));
   if (readText(data.code)) root.appendChild(make('p', '상태 코드: ' + data.code));
-  const hasLock = data.lockfileVersion !== undefined && data.lockfileVersion !== null;
-  root.appendChild(make('p', 'lock 파일 버전(lockfileVersion): ' + (hasLock ? data.lockfileVersion : '확인 불가')));
-  root.appendChild(make('p', 'lock 파일 해시(lockfileHash): ' + (readText(data.lockfileHash) || '확인 불가')));
+  // lock 파일 정보는 전달된 경우에만 표시한다(설정 전·확인 불가 상태에는 값이 없다).
+  if (Number.isInteger(data.lockfileVersion)) root.appendChild(make('p', 'lock 파일 버전(lockfileVersion): ' + data.lockfileVersion));
+  if (readText(data.lockfileHash)) root.appendChild(make('p', 'lock 파일 해시(lockfileHash): ' + data.lockfileHash));
   root.appendChild(make('p', '전체 조회 시각(checkedAt): ' + formatTime(data.checkedAt)));
   if (isRecord(data.excluded) && Number.isInteger(data.excluded.count)) root.appendChild(make('p', '조회하지 않은 패키지: ' + data.excluded.count + '개 (이 패키지의 취약점 유무는 확인하지 않았습니다)'));
 
   const packages = data.packages.filter(isRecord);
   if (packages.length > 0) {
-    root.appendChild(make('p', '아래 버전은 ^1.2.0 같은 범위가 아니라 package-lock.json 에 기록된 실제 설치 버전입니다.'));
+    root.appendChild(make('p', '아래 버전은 ^1.2.0 같은 범위가 아니라, package-lock.json 과 설치된 node_modules 의 정보를 대조한 정확한 설치 버전입니다.'));
     const list = make('ul', null, { 'aria-label': '패키지별 조회 결과' });
     for (const pkg of packages) list.appendChild(packageRow(pkg));
     root.appendChild(list);
