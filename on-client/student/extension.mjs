@@ -706,6 +706,84 @@ function buildExplanationView(input) {
   return root;
 }
 
+// ---------- 19단계: 조치 제안과 서버 처리 결과 ----------
+const ACTION_STATUS_TEXT = {
+  idle: '아직 미실행(idle) - 조치 제안은 실행된 것이 아닙니다.',
+  loading: '서버에 확인하는 중(loading) - 결과는 아직 확인되지 않았습니다.',
+  prepared: '준비됨·미실행(prepared) - 준비만 됐고 아직 실행하지 않았습니다. 사람이 대상과 조치를 확인해야 실행됩니다.',
+  executing: '서버에 전달 중(executing) - 결과가 아직 없습니다.',
+  pending: '서버 접수·처리 중(pending) - 서버가 요청을 받았다는 응답(ACK)일 뿐이며, 효과는 아직 확인되지 않았습니다.',
+  succeeded: '효과 확인(succeeded) - 원천에서 실제 효과를 관측한 결과입니다.',
+  denied: '거절(denied) - 원천이 이 조치를 거절했습니다.',
+  failed: '실패(failed) - 원천이 조치 실패를 알렸습니다.',
+  unknown: '결과 불명(unknown) - 성공으로도, 효과 없음으로도 판단하지 마세요.',
+  expired: '확인 기한 지남(expired) - 이번 준비로는 실행할 수 없습니다. 조치를 다시 준비하세요.',
+  error: '요청이 처리되지 않았습니다(error) - 아래 원인을 확인하세요.',
+};
+const ACTION_GUIDES = {
+  idle: '조치를 하려면 AI 제안에서 「조치 준비」를 먼저 누르세요. 원천이 지원하는 조치가 없는 기록에는 준비 버튼이 나오지 않으며, 이것이 정상입니다.',
+  prepared: '실행하려면 대상·조치·확인 기한을 읽고 제공 화면의 「대상과 조치를 확인했으며 집행합니다」 버튼을 누르세요.',
+  executing: '같은 조치를 다시 요청하지 말고 응답을 기다리세요.',
+  pending: '같은 조치를 다시 요청하지 말고 제공 화면의 「원천 결과만 재조회」로 결과를 확인하세요.',
+  unknown: '같은 조치를 다시 실행하지 말고 제공 화면의 「원천 결과만 재조회」로 결과만 확인하세요.',
+  expired: 'AI 제안에서 「조치 준비」를 다시 누르고 대상을 새로 확인하세요.',
+};
+
+function buildActionView(input) {
+  // 호출될 때마다 새 DOM 을 만들므로 새로고침·취소·다른 기록 선택 뒤 이전 조치 결과는 남지 않는다.
+  const source = isRecord(input) ? input : {};
+  const event = isRecord(source.event) ? source.event : null;
+  const receipt = isRecord(source.receipt) ? source.receipt : null;
+  const observation = isRecord(source.observation) ? source.observation : null;
+  const root = make('div', null, { 'aria-label': '조치 상태' });
+
+  let status = Object.prototype.hasOwnProperty.call(ACTION_STATUS_TEXT, source.status) ? source.status : 'unknown';
+  let note = null;
+  // 효과 관측이 없는 성공, 다른 사건·조치의 영수증, 더 새로운 결과로 대체된 조회는 성공으로 보여 주지 않는다.
+  if (status === 'succeeded' && !(observation && observation.effectApplied === true && readText(observation.observedAt))) {
+    status = 'unknown'; note = '원천의 효과 관측(effectApplied: true)이 없어 성공으로 표시하지 않습니다.';
+  }
+  const mismatched = receipt && event && ((readText(receipt.eventId) && receipt.eventId !== event.id) || (readText(receipt.actionId) && receipt.actionId !== source.actionId));
+  if (mismatched) { status = 'unknown'; note = '서버 응답이 현재 사건·조치와 맞지 않아 결과로 쓰지 않습니다.'; }
+  else if (receipt && receipt.superseded === true) { status = 'unknown'; note = '이 조회는 최신 결과를 대신하지 않습니다(superseded).'; }
+
+  root.setAttribute('data-student-action-status', status);
+  root.appendChild(make('p', ACTION_STATUS_TEXT[status], { role: ['denied', 'failed', 'unknown', 'expired', 'error'].includes(status) ? 'alert' : 'status' }));
+  if (note) root.appendChild(make('p', note));
+  const message = readText(source.message);
+  if (message && !SECRET_PATTERN.test(message)) root.appendChild(make('p', '안내: ' + message));
+
+  if (status !== 'idle' && event && readText(event.id)) {
+    root.setAttribute('data-student-action-event', event.id);
+    root.appendChild(make('p', '사건 ID: ' + event.id));
+    const ids = (Array.isArray(event.evidence) ? event.evidence : []).filter(isRecord).map((row) => row.id).filter(readText);
+    if (ids.length > 0) root.appendChild(make('p', '근거 ID: ' + ids.join(', ')));
+    if (readText(source.actionId)) root.appendChild(make('p', '조치: ' + source.actionId));
+    const target = isRecord(source.target) ? source.target : null;
+    if (target && readText(target.id)) root.appendChild(make('p', '실제 대상: ' + target.id + ' (세대 ' + (Number.isInteger(target.generation) ? target.generation : '확인 불가') + ')'));
+    if (readText(source.confirmationExpiresAt) && ['prepared', 'expired'].includes(status)) root.appendChild(make('p', '사람 확인 기한: ' + formatTime(source.confirmationExpiresAt)));
+    if (receipt && !mismatched) {
+      if (readText(receipt.requestId)) {
+        root.setAttribute('data-student-action-request', receipt.requestId);
+        root.appendChild(make('p', '요청 ID(requestId): ' + receipt.requestId));
+      }
+      if (readText(receipt.receiptId)) root.appendChild(make('p', '영수증 ID(receiptId): ' + receipt.receiptId));
+      if (Number.isInteger(receipt.version)) root.appendChild(make('p', '영수증 버전(version): ' + receipt.version));
+    }
+    if (observation && !mismatched && ['succeeded', 'denied', 'failed'].includes(status)) {
+      root.appendChild(make('p', '원천 관측 시각(observedAt): ' + formatTime(observation.observedAt)));
+      root.appendChild(make('p', 'effectApplied: ' + (typeof observation.effectApplied === 'boolean' ? observation.effectApplied : '확인 불가')));
+    }
+  }
+  if (isRecord(source.error)) {
+    const error = safeError(source.error, '조치 결과를 확인할 수 없습니다.');
+    root.appendChild(make('p', '오류 코드: ' + error.code));
+    root.appendChild(make('p', '오류 내용: ' + error.message));
+  }
+  if (Object.prototype.hasOwnProperty.call(ACTION_GUIDES, status)) root.appendChild(make('p', ACTION_GUIDES[status]));
+  return root;
+}
+
 export function createStudentView() {
   return {
     // 매번 새 DOM 을 만들어 돌려주므로 이전 사용자·기기·세션 표시는 남지 않는다.
@@ -719,6 +797,6 @@ export function createStudentView() {
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection(input) { return buildAiConnectionView(input); },
     renderExplanation(input) { return buildExplanationView(input); },
-    renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
+    renderAction(input) { return buildActionView(input); },
   };
 }
