@@ -250,6 +250,8 @@ function kindText(kind) {
   return Object.prototype.hasOwnProperty.call(KIND_TEXT, kind) ? KIND_TEXT[kind] : '확인 불가(' + String(kind) + ')';
 }
 
+function accessRaw(value) { return typeof value === 'string' ? value : 'unknown'; }
+
 function accessInfo(value) {
   const known = typeof value === 'string' && Object.prototype.hasOwnProperty.call(ACCESS_TEXT, value);
   return known ? { raw: value, text: ACCESS_TEXT[value] } : { raw: 'unknown', text: '확인 불가(unknown) - 알 수 없는 값: ' + String(value) };
@@ -276,7 +278,6 @@ function normalizeEvent(raw) {
   };
 }
 
-const eventUiState = { signature: '', kind: 'all', appId: 'all', access: 'all', selectedId: null };
 
 function makeFilter(labelText, key, values, current, onPick, describe) {
   const wrap = make('div', null, { 'data-student-filter-wrap': key });
@@ -351,12 +352,8 @@ function buildEventsView(input, withActions) {
   }
 
   const events = source.data.map(normalizeEvent).sort((a, b) => timeValue(b.at) - timeValue(a.at));
-  // 새 자료가 오면 이전 걸러 보기·상세 선택을 모두 초기화한다.
-  const signature = JSON.stringify(source.data);
-  if (eventUiState.signature !== signature) {
-    eventUiState.signature = signature;
-    eventUiState.kind = 'all'; eventUiState.appId = 'all'; eventUiState.access = 'all'; eventUiState.selectedId = null;
-  }
+  // 렌더링할 때마다 새 DOM 과 새 걸러 보기·상세 선택 상태를 만든다(이전 목록·상세는 남지 않는다).
+  const eventUiState = { kind: 'all', appId: 'all', access: 'all', selectedId: null };
 
   const filters = make('div', null, { 'data-student-filters': 'true', role: 'group', 'aria-label': '기록 걸러 보기' });
   const listHost = make('div', null, { 'data-student-list-host': 'true' });
@@ -364,12 +361,12 @@ function buildEventsView(input, withActions) {
 
   const kinds = [...new Set(events.map(e => e.kind))];
   const apps = [...new Set(events.map(e => e.appId).filter(Boolean))];
-  const accesses = [...new Set(events.map(e => accessInfo(e.state.access).raw))];
+  const accesses = [...new Set(events.map(e => accessRaw(e.state.access)))];
 
   function paint() {
     const visible = events.filter(e => (eventUiState.kind === 'all' || e.kind === eventUiState.kind)
       && (eventUiState.appId === 'all' || e.appId === eventUiState.appId)
-      && (eventUiState.access === 'all' || accessInfo(e.state.access).raw === eventUiState.access));
+      && (eventUiState.access === 'all' || accessRaw(e.state.access) === eventUiState.access));
     listHost.replaceChildren();
     listHost.appendChild(make('p', '표시 중 ' + visible.length + '건 / 받은 기록 ' + events.length + '건 (최신순)', { 'data-student-events-count': String(visible.length) }));
     if (visible.length === 0) {
