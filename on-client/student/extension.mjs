@@ -1,8 +1,192 @@
 // 이 파일은 학생이 같은 프로젝트에서 이어서 구현합니다.
 // 제공 UI를 받은 것만으로 단계 완료를 인정하지 않습니다.
+
+// ---------- 13단계 공통 도우미 (textContent 와 createElement 만 사용) ----------
+const MODE_TEXT = {
+  connected: '연결됨(connected)',
+  demo: '예제 자료(demo) - 실제 연결이 아닙니다',
+  disconnected: '연결 없음(disconnected)',
+  unknown: '확인 불가(unknown) - 연결 상태를 확인할 수 없습니다',
+};
+
+const DEVICE_STATUS_TEXT = {
+  compliant: '보안 기준 충족(compliant)',
+  noncompliant: '보안 기준 미충족(noncompliant)',
+  unknown: '확인 불가(unknown)',
+};
+
+const SESSION_STATUS_TEXT = {
+  active: '활성(active)',
+  expired: '만료(expired)',
+  revoked: '철회됨(revoked)',
+  unknown: '확인 불가(unknown)',
+};
+
+function make(tag, text, attrs) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  if (attrs) for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  return node;
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readText(value) {
+  return typeof value === 'string' && value.trim() !== '' ? value : null;
+}
+
+function modeText(mode) {
+  return Object.prototype.hasOwnProperty.call(MODE_TEXT, mode) ? MODE_TEXT[mode] : `확인 불가(unknown) - 알 수 없는 연결 상태: ${String(mode)}`;
+}
+
+// 값이 없거나 계약에 없는 상태값은 정상으로 보이지 않게 "확인 불가"로 바꾼다.
+function statusInfo(table, status) {
+  const known = typeof status === 'string' && Object.prototype.hasOwnProperty.call(table, status);
+  return {
+    raw: known ? status : 'unknown',
+    text: known ? table[status] : `확인 불가(unknown) - 알 수 없는 상태값: ${String(status)}`,
+    ok: known && (status === 'compliant' || status === 'active'),
+  };
+}
+
+function statusLine(label, info) {
+  const line = make('p', null, { 'data-student-status': info.raw, 'data-student-attention': info.ok ? 'no' : 'yes' });
+  line.appendChild(make('strong', `${label}: `));
+  line.appendChild(make('span', `${info.ok ? '' : '주의 - '}${info.text}`));
+  return line;
+}
+
+function resourceProblem(name, resource) {
+  // loading / error / 계약 위반을 구분한다. 값이 있으면 null.
+  if (!isRecord(resource)) return { kind: 'invalid', text: `${name}: 확인 불가 - 응답 형식이 맞지 않습니다.` };
+  if (resource.status === 'loading') return { kind: 'loading', text: `${name}: 불러오는 중` };
+  if (resource.status === 'error') {
+    const message = isRecord(resource.error) && readText(resource.error.message) ? resource.error.message : '서버가 오류 사유를 알려 주지 않았습니다.';
+    return { kind: 'error', text: `${name}: 연결 실패: ${message}` };
+  }
+  if (resource.status !== 'ok') return { kind: 'invalid', text: `${name}: 확인 불가 - 알 수 없는 상태(${String(resource.status)})입니다.` };
+  return null;
+}
+
+function problemBox(problem, key) {
+  const box = make('p', problem.text, { 'data-student-problem': problem.kind, 'data-student-section': key });
+  if (problem.kind === 'error' || problem.kind === 'invalid') box.setAttribute('role', 'alert');
+  else box.setAttribute('role', 'status');
+  return box;
+}
+
+function identitySection(title, key) {
+  const section = make('section', null, { 'data-student-section': key, 'aria-label': title });
+  section.appendChild(make('h4', title));
+  return section;
+}
+
+function renderMeSections(me) {
+  const nodes = [];
+  const problem = resourceProblem('로그인 정보', me);
+  const data = !problem && isRecord(me.data) ? me.data : null;
+
+  const userSection = identitySection('로그인 사용자', 'user');
+  const deviceSection = identitySection('현재 기기', 'device');
+  const sessionSection = identitySection('현재 세션', 'session');
+
+  if (problem || !data) {
+    // 오류·로딩·형식 불일치일 때는 이전 사용자·기기·세션 값을 현재 값처럼 남기지 않는다.
+    const p = problem || { kind: 'invalid', text: '로그인 정보: 확인 불가 - 응답에 data 가 없습니다.' };
+    for (const [section, key] of [[userSection, 'user'], [deviceSection, 'device'], [sessionSection, 'session']]) {
+      section.appendChild(problemBox(p, key));
+      nodes.push(section);
+    }
+    return nodes;
+  }
+
+  const user = isRecord(data.user) ? data.user : null;
+  if (user && (readText(user.label) || readText(user.id))) {
+    userSection.appendChild(make('p', `이름: ${readText(user.label) || '이름 확인 불가'}`, { 'data-student-user-label': readText(user.label) || '' }));
+    userSection.appendChild(make('p', `사용자 ID: ${readText(user.id) || '확인 불가'}`, { 'data-student-user-id': readText(user.id) || '' }));
+  } else {
+    userSection.appendChild(problemBox({ kind: 'invalid', text: '사용자: 확인 불가 - 응답에 사용자 정보가 없습니다.' }, 'user'));
+  }
+
+  const device = isRecord(data.device) ? data.device : null;
+  if (device) {
+    deviceSection.appendChild(make('p', `기기 이름: ${readText(device.label) || '이름 확인 불가'}`, { 'data-student-device-label': readText(device.label) || '' }));
+    deviceSection.appendChild(make('p', `기기 ID: ${readText(device.id) || '확인 불가'}`, { 'data-student-device-id': readText(device.id) || '' }));
+    deviceSection.appendChild(statusLine('기기 보안 상태', statusInfo(DEVICE_STATUS_TEXT, device.status)));
+  } else {
+    deviceSection.appendChild(problemBox({ kind: 'invalid', text: '기기: 확인 불가 - 응답에 기기 정보가 없습니다.' }, 'device'));
+  }
+
+  const session = isRecord(data.session) ? data.session : null;
+  if (session) {
+    sessionSection.appendChild(make('p', `세션 ID: ${readText(session.id) || '확인 불가'}`, { 'data-student-session-id': readText(session.id) || '' }));
+    sessionSection.appendChild(statusLine('세션 상태', statusInfo(SESSION_STATUS_TEXT, session.status)));
+  } else {
+    sessionSection.appendChild(problemBox({ kind: 'invalid', text: '세션: 확인 불가 - 응답에 세션 정보가 없습니다.' }, 'session'));
+  }
+
+  nodes.push(userSection, deviceSection, sessionSection);
+  return nodes;
+}
+
+function renderListSection(title, key, resource, itemBuilder, emptyText) {
+  const section = identitySection(title, key);
+  const problem = resourceProblem(title, resource);
+  if (problem) {
+    section.appendChild(problemBox(problem, key));
+    return section;
+  }
+  if (!Array.isArray(resource.data)) {
+    section.appendChild(problemBox({ kind: 'invalid', text: `${title}: 확인 불가 - 목록 형식이 맞지 않습니다.` }, key));
+    return section;
+  }
+  if (resource.data.length === 0) {
+    section.appendChild(make('p', emptyText, { 'data-student-empty': key }));
+    return section;
+  }
+  const list = make('ul');
+  for (const item of resource.data) list.appendChild(itemBuilder(isRecord(item) ? item : {}));
+  section.appendChild(list);
+  return section;
+}
+
+function buildIdentityView({ me, devices, sessions }) {
+  const root = make('div', null, { 'data-student-identity': 'root', 'aria-label': '로그인 사용자·기기·세션' });
+  // 전달받은 mode 안내는 loading·error 에서도 항상 함께 보여 준다.
+  const mode = (isRecord(me) && me.mode) || (isRecord(devices) && devices.mode) || (isRecord(sessions) && sessions.mode) || 'unknown';
+  root.appendChild(make('p', `연결 상태: ${modeText(mode)}`, { 'data-student-mode': Object.prototype.hasOwnProperty.call(MODE_TEXT, mode) ? mode : 'unknown' }));
+
+  for (const node of renderMeSections(me)) {
+    if (!root.contains(node)) root.appendChild(node);
+  }
+
+  root.appendChild(renderListSection('내 기기 목록', 'devices', devices, (device) => {
+    const info = statusInfo(DEVICE_STATUS_TEXT, device.status);
+    const item = make('li', null, { 'data-student-device-item': readText(device.id) || '' });
+    item.appendChild(make('span', `${readText(device.label) || '이름 확인 불가'} (${readText(device.id) || 'ID 확인 불가'}) - ${info.ok ? '' : '주의: '}${info.text}`));
+    return item;
+  }, '등록된 기기가 없습니다.'));
+
+  root.appendChild(renderListSection('세션 목록', 'sessions', sessions, (session) => {
+    const info = statusInfo(SESSION_STATUS_TEXT, session.status);
+    const item = make('li', null, { 'data-student-session-item': readText(session.id) || '' });
+    item.appendChild(make('span', `${readText(session.id) || 'ID 확인 불가'} - ${info.ok ? '' : '주의: '}${info.text}`));
+    return item;
+  }, '현재 연결된 세션이 없습니다.'));
+
+  root.appendChild(make('p', '기기 보안 상태 표시는 악성코드 검사나 치료 기능이 아닙니다.', { 'data-student-note': 'scope' }));
+  return root;
+}
+
 export function createStudentView() {
   return {
-    renderIdentity() { return '학생 구현 대기: 실제 로그인·기기·세션 정보를 연결하세요.'; },
+    // 매번 새 DOM 을 만들어 돌려주므로 이전 사용자·기기·세션 표시는 남지 않는다.
+    renderIdentity(input) {
+      const source = isRecord(input) ? input : {};
+      return buildIdentityView({ me: source.me, devices: source.devices, sessions: source.sessions });
+    },
     renderDecision() { return '학생 구현 대기: 서버의 판정과 이유를 연결하세요.'; },
     renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
