@@ -399,7 +399,146 @@ function buildEventsView(input, withActions) {
   return root;
 }
 
-function appendUnsupportedActions() {}
+
+// ---------- 16단계: 알림·기기·세션·진단·미지원 조치 ----------
+function actionName(action) {
+  if (typeof action === 'string') return action;
+  if (isRecord(action)) return readText(action.id) || readText(action.action) || readText(action.type) || readText(action.name) || '조치';
+  return '조치';
+}
+
+function appendUnsupportedActionsImpl(detail, event) {
+  if (!event.supportedActions || event.supportedActions.length === 0) return;
+  const box = make('div', null, { 'data-student-unsupported-actions': 'true' });
+  box.appendChild(make('p', '조치 실행 연결은 준비 중입니다. 아직 지원하지 않는 조치이며 어떤 요청도 보내지 않습니다. 조치가 실행되었다는 뜻이 아닙니다.'));
+  for (const action of event.supportedActions) {
+    const name = actionName(action);
+    const button = make('button', name + ' 미지원', { type: 'button', disabled: 'disabled', 'aria-disabled': 'true', 'aria-label': name + ' 미지원' });
+    box.appendChild(button);
+  }
+  detail.appendChild(box);
+}
+
+function isTimeout(error) {
+  if (!isRecord(error)) return false;
+  const text = String(error.code || '') + ' ' + String(error.message || '');
+  return /timeout|timed out|TIMEOUT|시간 초과|시간초과/i.test(text);
+}
+
+function failureBox(title, resource) {
+  const error = isRecord(resource.error) ? resource.error : {};
+  const message = readText(error.message) || '서버가 오류 사유를 알려 주지 않았습니다.';
+  const box = make('div', null, { 'data-student-failure': title, role: 'alert' });
+  box.appendChild(make('p', title + '을(를) 불러오지 못했습니다' + (isTimeout(error) ? ' (시간 초과)' : '') + ': ' + message));
+  box.appendChild(make('p', '다시 시도는 위쪽 다시 불러오기 버튼을 직접 누르세요. 자동으로 다시 요청하지 않습니다.'));
+  return box;
+}
+
+function statusListSection(title, key, resource, itemText, emptyText) {
+  const section = make('section', null, { 'data-student-status-section': key, 'aria-label': title });
+  section.appendChild(make('h4', title));
+  if (!isRecord(resource) || resource.status === 'loading') {
+    section.appendChild(make('p', '불러오는 중', { 'data-student-loading': key, role: 'status' }));
+  } else if (resource.status === 'error') {
+    section.appendChild(failureBox(title, resource));
+  } else if (resource.status === 'ok' && Array.isArray(resource.data)) {
+    if (resource.data.length === 0) section.appendChild(make('p', emptyText, { 'data-student-empty': key, role: 'status' }));
+    else {
+      const ul = make('ul');
+      for (const item of resource.data) ul.appendChild(make('li', itemText(isRecord(item) ? item : {})));
+      section.appendChild(ul);
+    }
+  } else {
+    section.appendChild(make('p', title + ': 확인 불가 - 응답 형식이 맞지 않습니다. 다시 불러오기를 직접 눌러 확인하세요.', { role: 'alert' }));
+  }
+  return section;
+}
+
+function safeDiagnostics(data) {
+  const d = isRecord(data) ? data : {};
+  const engine = isRecord(d.engine) ? d.engine : {};
+  const pick = (v) => (typeof v === 'string' || typeof v === 'number') ? String(v) : '확인 불가';
+  return {
+    requestId: pick(d.requestId), component: pick(d.component), version: pick(d.version), checkedAt: pick(d.checkedAt),
+    engineMode: pick(engine.mode), engineCode: pick(engine.code),
+  };
+}
+
+function diagnosticsLines(info) {
+  return [
+    'requestId: ' + info.requestId, 'component: ' + info.component, 'version: ' + info.version,
+    'checkedAt: ' + info.checkedAt, 'engine.mode: ' + info.engineMode, 'engine.code: ' + info.engineCode,
+  ];
+}
+
+function buildStatusView(input) {
+  const source = isRecord(input) ? input : {};
+  const root = make('div', null, { 'data-student-status-root': 'true', 'aria-label': '알림·기기·세션·연결 점검' });
+  root.appendChild(make('p', '연결 상태: ' + modeText(source.mode || 'unknown'), { 'data-student-mode': Object.prototype.hasOwnProperty.call(MODE_TEXT, source.mode) ? source.mode : 'unknown' }));
+
+  // 알림
+  const notices = make('section', null, { 'data-student-notifications': 'true', 'aria-label': '알림' });
+  notices.appendChild(make('h4', '알림'));
+  const list = Array.isArray(source.notifications) ? source.notifications.filter(isRecord) : [];
+  if (list.length === 0) notices.appendChild(make('p', '주의할 알림이 없습니다.', { 'data-student-empty': 'notifications', role: 'status' }));
+  else {
+    const ul = make('ul');
+    for (const n of list) ul.appendChild(make('li', '자료: ' + (readText(n.resource) || '확인 불가') + ' / 코드: ' + (readText(n.code) || '확인 불가') + ' / ' + (typeof n.message === 'string' ? n.message : ''), { 'data-student-notification': readText(n.resource) || '' }));
+    notices.appendChild(ul);
+  }
+  root.appendChild(notices);
+
+  root.appendChild(statusListSection('등록 기기', 'devices', source.devices, (d) => {
+    const info = statusInfo(DEVICE_STATUS_TEXT, d.status);
+    return (readText(d.label) || readText(d.id) || '이름 확인 불가') + ' - ' + (info.ok ? '' : '주의: ') + info.text + ' [원래 값 ' + info.raw + ']';
+  }, '등록된 기기가 없습니다.'));
+
+  root.appendChild(statusListSection('현재 세션', 'sessions', source.sessions, (s) => {
+    const info = statusInfo(SESSION_STATUS_TEXT, s.status);
+    return (readText(s.id) || 'ID 확인 불가') + ' - ' + (info.ok ? '' : '주의: ') + info.text + ' [원래 값 ' + info.raw + ']';
+  }, '현재 연결이 없습니다.'));
+  root.appendChild(make('p', '세션은 지금 검증된 연결 하나만 표시합니다. 지난 세션 목록이 아닙니다.', { 'data-student-note': 'session-scope' }));
+
+  // 연결 점검(diagnostics)
+  const diag = make('section', null, { 'data-student-diagnostics': 'true', 'aria-label': '연결 점검' });
+  diag.appendChild(make('h4', '연결 점검'));
+  const dr = source.diagnostics;
+  let copyText = null;
+  if (!isRecord(dr) || dr.status === 'idle' || dr.status === 'loading') {
+    diag.appendChild(make('p', '연결 점검 결과를 불러오는 중이거나 아직 확인하지 않았습니다.', { role: 'status' }));
+  } else if (dr.status === 'error') {
+    diag.appendChild(failureBox('연결 점검', dr));
+  } else if (dr.status === 'ok') {
+    const info = safeDiagnostics(dr.data);
+    const ul = make('ul');
+    for (const line of diagnosticsLines(info)) ul.appendChild(make('li', line));
+    diag.appendChild(ul);
+    copyText = diagnosticsLines(info).join('\n');
+  } else {
+    diag.appendChild(make('p', '연결 점검: 확인 불가 - 응답 형식이 맞지 않습니다.', { role: 'alert' }));
+  }
+
+  const help = make('div', null, { 'data-student-help': 'true' });
+  const copyButton = make('button', '도움정보 복사', { type: 'button', 'aria-label': '도움정보 복사' });
+  const copyResult = make('p', '이 정보는 도움을 요청할 때 쓰도록 복사하는 것입니다. 열쇠·토큰·비밀번호는 포함하지 않으며, 버튼을 누를 때만 복사합니다.', { 'data-student-copy-result': 'true', role: 'status' });
+  const lines = copyText || diagnosticsLines(safeDiagnostics(null)).join('\n');
+  copyButton.addEventListener('click', async () => {
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(lines);
+      copyResult.textContent = '도움정보를 복사했습니다. 열쇠·토큰·비밀번호는 들어 있지 않습니다.';
+    } catch {
+      copyResult.textContent = '복사하지 못했습니다. 브라우저가 복사를 막았습니다. 위 점검 값을 직접 선택해 복사하세요.';
+    }
+  });
+  help.appendChild(copyButton);
+  help.appendChild(copyResult);
+  diag.appendChild(help);
+  root.appendChild(diag);
+  return root;
+}
+
+function appendUnsupportedActions(detail, event) { appendUnsupportedActionsImpl(detail, event); }
 export function createStudentView() {
   return {
     // 매번 새 DOM 을 만들어 돌려주므로 이전 사용자·기기·세션 표시는 남지 않는다.
@@ -408,8 +547,8 @@ export function createStudentView() {
       return buildIdentityView({ me: source.me, devices: source.devices, sessions: source.sessions });
     },
     renderDecision(input) { return buildDecisionView(input); },
-    renderEvents(input) { return buildEventsView(input, 0); },
-    renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
+    renderEvents(input) { return buildEventsView(input, 1); },
+    renderStatus(input) { return buildStatusView(input); },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
     renderExplanation() { return '학생 구현 대기: 선택한 사건의 근거·규칙·현재 상태와 AI 설명을 연결하세요. 제안은 자동 실행하지 않습니다.'; },
