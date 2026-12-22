@@ -3,7 +3,7 @@
 이 문서는 13~20단계에서 만든 보안 Agent 앱 **케셰브**를 다른 사람이 새 폴더에서 켜고, 끄고, 문제를 찾을 수 있게 쓴 학생 문서입니다. 제공 문서(`on-client/docs/`)는 고치지 않았습니다.
 
 - 확인한 날: 2026-12-22 (한국 시각)
-- 확인한 코드: 커밋 `008ce1166f5e3e913046699c0b735750bca88cda`를 새 폴더에 내려받아 실행했습니다. 이 문서를 넣은 커밋은 문서만 더했고 `on-client/`의 코드는 같습니다.
+- 확인한 코드: 커밋 `008ce1166f5e3e913046699c0b735750bca88cda`를 새 폴더에 내려받아 실행했습니다. 이후 커밋은 문서만 더했고 `on-client/`의 코드는 같습니다. 새 환경 재현 결과와 백업·복원은 [STUDENT_RELEASE.md](STUDENT_RELEASE.md)에 있습니다.
 - 표기: **확인함**은 위 새 폴더에서 직접 실행해 본 것, **기다림(UNV)**은 아직 확인하지 못한 것입니다.
 
 ## 1. 목적과 기능
@@ -141,7 +141,7 @@ flowchart LR
 
 ## 7. 제공 코드와 학생이 만든 부분
 
-기준은 제공 목록 `on-client/.on-starter-manifest.json`입니다. 목록의 75개 파일을 SHA-256으로 대조한 결과, 바뀐 파일은 `on-client/student/extension.mjs` 하나였습니다.
+기준은 제공 목록 `on-client/.on-starter-manifest.json`입니다. 목록의 75개 파일을 SHA-256으로 대조한 결과, 바뀐 파일은 `on-client/student/extension.mjs` 하나였습니다. Windows의 Git은 내려받을 때 줄바꿈을 CRLF로 바꿀 수 있으므로, 새 폴더에서는 줄바꿈을 LF로 맞춘 뒤 대조해야 같은 결과가 나옵니다.
 
 - **제공**: `on-client/src/`(서버·연결·AI·조치·취약점 조회), `on-client/public/`(화면 틀·버튼·요청), `on-client/tools/`, `on-client/vendor/`, `on-client/docs/`, `on-client/student/engine-adapter.mjs`(고치지 않음)
 - **학생 작성**: `on-client/student/extension.mjs`의 표시 함수, 이 문서, `README.md`의 단계 기록
