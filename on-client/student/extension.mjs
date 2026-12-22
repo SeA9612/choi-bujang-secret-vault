@@ -241,6 +241,168 @@ function buildDecisionView(input) {
   root.appendChild(make('p', '확인 시각: ' + formatTime(data.checkedAt), { 'data-student-decision-checked-at': 'true' }));
   return root;
 }
+
+// ---------- 15단계: 접속 기록과 XDR 경보 ----------
+const KIND_TEXT = { access: '접속 기록(access)', xdr: 'XDR 경보(xdr)' };
+const ACCESS_TEXT = { allowed: '허용됨(allowed)', denied: '거부됨(denied)', unknown: '확인 불가(unknown)' };
+
+function kindText(kind) {
+  return Object.prototype.hasOwnProperty.call(KIND_TEXT, kind) ? KIND_TEXT[kind] : '확인 불가(' + String(kind) + ')';
+}
+
+function accessInfo(value) {
+  const known = typeof value === 'string' && Object.prototype.hasOwnProperty.call(ACCESS_TEXT, value);
+  return known ? { raw: value, text: ACCESS_TEXT[value] } : { raw: 'unknown', text: '확인 불가(unknown) - 알 수 없는 값: ' + String(value) };
+}
+
+function timeValue(at) {
+  const t = typeof at === 'string' ? Date.parse(at) : NaN;
+  return Number.isNaN(t) ? -Infinity : t;
+}
+
+function normalizeEvent(raw) {
+  const e = isRecord(raw) ? raw : {};
+  const state = isRecord(e.state) ? e.state : {};
+  return {
+    id: readText(e.id) || '(ID 없음)',
+    kind: typeof e.kind === 'string' ? e.kind : 'unknown',
+    at: typeof e.at === 'string' ? e.at : '',
+    appId: readText(e.appId) || '',
+    summary: typeof e.summary === 'string' ? e.summary : '',
+    evidence: Array.isArray(e.evidence) ? e.evidence.filter(isRecord) : [],
+    rules: Array.isArray(e.rules) ? e.rules.filter(isRecord) : [],
+    state: { access: state.access, session: state.session, device: state.device },
+    supportedActions: Array.isArray(e.supportedActions) ? e.supportedActions : [],
+  };
+}
+
+const eventUiState = { signature: '', kind: 'all', appId: 'all', access: 'all', selectedId: null };
+
+function makeFilter(labelText, key, values, current, onPick, describe) {
+  const wrap = make('div', null, { 'data-student-filter-wrap': key });
+  const id = 'student-filter-' + key;
+  const label = make('label', labelText, { for: id });
+  const select = make('select', null, { id, 'aria-label': labelText, 'data-student-filter': key });
+  const all = make('option', '전체', { value: 'all' });
+  select.appendChild(all);
+  for (const value of values) select.appendChild(make('option', describe ? describe(value) : value, { value }));
+  select.value = values.includes(current) ? current : 'all';
+  select.addEventListener('change', () => onPick(select.value));
+  wrap.appendChild(label);
+  wrap.appendChild(select);
+  return wrap;
+}
+
+function listFromDetail(items, emptyText, field) {
+  const box = make('div');
+  if (items.length === 0) { box.appendChild(make('p', emptyText)); return box; }
+  const ul = make('ul');
+  for (const item of items) ul.appendChild(make('li', (readText(item.id) || '(ID 없음)') + ': ' + (typeof item.text === 'string' ? item.text : ''), { [field]: readText(item.id) || '' }));
+  box.appendChild(ul);
+  return box;
+}
+
+function buildEventDetail(event, withActions) {
+  const detail = make('section', null, { 'data-student-event-detail': event.id, 'aria-label': event.id + ' 상세 내용' });
+  detail.appendChild(make('h4', '사건 상세: ' + event.id));
+  detail.appendChild(make('p', '사건 ID: ' + event.id));
+  detail.appendChild(make('p', '종류: ' + kindText(event.kind)));
+  detail.appendChild(make('p', '업무 앱(appId): ' + (event.appId || '앱을 확인할 수 없음')));
+  detail.appendChild(make('p', '시각: ' + formatTime(event.at)));
+  detail.appendChild(make('p', '요약: ' + event.summary));
+  detail.appendChild(make('h5', '근거(evidence)'));
+  detail.appendChild(listFromDetail(event.evidence, '근거가 없습니다.', 'data-student-evidence-id'));
+  detail.appendChild(make('h5', '규칙(rules)'));
+  detail.appendChild(listFromDetail(event.rules, '적용된 규칙이 없습니다.', 'data-student-rule-id'));
+  detail.appendChild(make('h5', '상태'));
+  const access = accessInfo(event.state.access);
+  const session = statusInfo(SESSION_STATUS_TEXT, event.state.session);
+  const device = statusInfo(DEVICE_STATUS_TEXT, event.state.device);
+  detail.appendChild(make('p', '접속(access): ' + access.text + ' [원래 값 ' + access.raw + ']', { 'data-student-state-access': access.raw }));
+  detail.appendChild(make('p', '세션(session): ' + session.text + ' [원래 값 ' + session.raw + ']', { 'data-student-state-session': session.raw }));
+  detail.appendChild(make('p', '기기(device): ' + device.text + ' [원래 값 ' + device.raw + ']', { 'data-student-state-device': device.raw }));
+  if (withActions) appendUnsupportedActions(detail, event);
+  return detail;
+}
+
+function buildEventsView(input, withActions) {
+  const source = isRecord(input) ? input : {};
+  const root = make('div', null, { 'data-student-events': 'root', 'aria-label': '내 접속 기록과 XDR 경보' });
+  root.appendChild(make('p', '연결 상태: ' + modeText(source.mode || 'unknown'), { 'data-student-mode': Object.prototype.hasOwnProperty.call(MODE_TEXT, source.mode) ? source.mode : 'unknown' }));
+
+  if (source.status === 'loading') {
+    root.appendChild(make('p', '기록을 불러오는 중입니다.', { 'data-student-events-state': 'loading', role: 'status' }));
+    return root;
+  }
+  if (source.status === 'error') {
+    const code = isRecord(source.error) ? source.error.code : '';
+    const message = isRecord(source.error) && readText(source.error.message) ? source.error.message : '서버가 오류 사유를 알려 주지 않았습니다.';
+    const mismatch = code === 'CONTRACT_MISMATCH' || code === 'ENGINE_RESULT_UNVERIFIED';
+    root.appendChild(make('p', (mismatch ? '확인 불가: 기록 형식을 확인할 수 없습니다: ' : '기록을 불러오지 못했습니다: ') + message, { 'data-student-events-state': mismatch ? 'unverified' : 'error', role: 'alert' }));
+    return root;
+  }
+  if (source.status !== 'ok' || !Array.isArray(source.data)) {
+    root.appendChild(make('p', '확인 불가: 기록 응답 형식이 맞지 않습니다. 이전 목록은 지웠습니다.', { 'data-student-events-state': 'unverified', role: 'alert' }));
+    return root;
+  }
+  if (source.data.length === 0) {
+    root.appendChild(make('p', '표시할 기록이 없습니다. (오류가 아니라 기록이 0건입니다.)', { 'data-student-events-state': 'empty', role: 'status' }));
+    return root;
+  }
+
+  const events = source.data.map(normalizeEvent).sort((a, b) => timeValue(b.at) - timeValue(a.at));
+  // 새 자료가 오면 이전 걸러 보기·상세 선택을 모두 초기화한다.
+  const signature = JSON.stringify(source.data);
+  if (eventUiState.signature !== signature) {
+    eventUiState.signature = signature;
+    eventUiState.kind = 'all'; eventUiState.appId = 'all'; eventUiState.access = 'all'; eventUiState.selectedId = null;
+  }
+
+  const filters = make('div', null, { 'data-student-filters': 'true', role: 'group', 'aria-label': '기록 걸러 보기' });
+  const listHost = make('div', null, { 'data-student-list-host': 'true' });
+  const detailHost = make('div', null, { 'data-student-detail-host': 'true', 'aria-live': 'polite' });
+
+  const kinds = [...new Set(events.map(e => e.kind))];
+  const apps = [...new Set(events.map(e => e.appId).filter(Boolean))];
+  const accesses = [...new Set(events.map(e => accessInfo(e.state.access).raw))];
+
+  function paint() {
+    const visible = events.filter(e => (eventUiState.kind === 'all' || e.kind === eventUiState.kind)
+      && (eventUiState.appId === 'all' || e.appId === eventUiState.appId)
+      && (eventUiState.access === 'all' || accessInfo(e.state.access).raw === eventUiState.access));
+    listHost.replaceChildren();
+    listHost.appendChild(make('p', '표시 중 ' + visible.length + '건 / 받은 기록 ' + events.length + '건 (최신순)', { 'data-student-events-count': String(visible.length) }));
+    if (visible.length === 0) {
+      listHost.appendChild(make('p', '선택한 조건에 맞는 기록이 없습니다. 걸러 보기를 바꿔 보세요. (오류 아님)', { 'data-student-events-state': 'filtered-empty', role: 'status' }));
+    } else {
+      const ul = make('ul');
+      for (const event of visible) {
+        const li = make('li', null, { 'data-student-event-id': event.id });
+        li.appendChild(make('span', '[' + event.id + '] ' + formatTime(event.at) + ' / ' + kindText(event.kind) + ' / 앱: ' + (event.appId || '앱을 확인할 수 없음') + ' / ' + event.summary + ' '));
+        const button = make('button', event.id + ' 상세', { type: 'button', 'aria-label': event.id + ' 상세', 'aria-expanded': eventUiState.selectedId === event.id ? 'true' : 'false' });
+        button.addEventListener('click', () => { eventUiState.selectedId = event.id; paint(); });
+        li.appendChild(button);
+        ul.appendChild(li);
+      }
+      listHost.appendChild(ul);
+    }
+    detailHost.replaceChildren();
+    const selected = visible.find(e => e.id === eventUiState.selectedId);
+    if (selected) detailHost.appendChild(buildEventDetail(selected, withActions));
+    else if (eventUiState.selectedId) eventUiState.selectedId = null;
+  }
+
+  filters.appendChild(makeFilter('기록 종류', 'kind', kinds, eventUiState.kind, (v) => { eventUiState.kind = v; paint(); }, kindText));
+  filters.appendChild(makeFilter('업무 앱', 'appId', apps, eventUiState.appId, (v) => { eventUiState.appId = v; paint(); }));
+  filters.appendChild(makeFilter('접속 상태', 'access', accesses, eventUiState.access, (v) => { eventUiState.access = v; paint(); }, (v) => accessInfo(v).text));
+  root.appendChild(filters);
+  root.appendChild(listHost);
+  root.appendChild(detailHost);
+  paint();
+  return root;
+}
+
+function appendUnsupportedActions() {}
 export function createStudentView() {
   return {
     // 매번 새 DOM 을 만들어 돌려주므로 이전 사용자·기기·세션 표시는 남지 않는다.
@@ -249,7 +411,7 @@ export function createStudentView() {
       return buildIdentityView({ me: source.me, devices: source.devices, sessions: source.sessions });
     },
     renderDecision(input) { return buildDecisionView(input); },
-    renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
+    renderEvents(input) { return buildEventsView(input, 0); },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
