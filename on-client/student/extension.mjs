@@ -180,6 +180,67 @@ function buildIdentityView({ me, devices, sessions }) {
   return root;
 }
 
+
+// ---------- 14단계: 업무 앱 접속 판정 ----------
+const DECISION_TEXT = {
+  allow: '허용(allow)',
+  deny: '거부(deny)',
+  challenge: '추가 확인 필요(challenge) - 이 앱이 확인 절차를 대신하지 않습니다',
+  unknown: '확인 불가(unknown) - 허용되지 않음',
+};
+
+function formatTime(value) {
+  if (typeof value !== 'string' || value === '') return '확인 불가';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const kst = new Date(date.getTime() + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+  return value + ' (한국 시각 ' + kst + ')';
+}
+
+function buildDecisionView(input) {
+  const source = isRecord(input) ? input : {};
+  const root = make('div', null, { 'data-student-decision': 'root', 'aria-label': '업무 앱 접속 판정' });
+  root.appendChild(make('p', '연결 상태: ' + modeText(source.mode || 'unknown'), { 'data-student-mode': Object.prototype.hasOwnProperty.call(MODE_TEXT, source.mode) ? source.mode : 'unknown' }));
+  const appId = readText(source.appId);
+  const appLine = appId ? '요청한 앱: ' + appId : '';
+
+  if (source.status === 'idle') {
+    root.appendChild(make('p', '앱을 골라 접속을 요청하세요. 아직 판정을 요청하지 않았습니다.', { 'data-student-decision-state': 'idle', role: 'status' }));
+    return root;
+  }
+  if (source.status === 'loading') {
+    if (appLine) root.appendChild(make('p', appLine));
+    root.appendChild(make('p', '판정 확인 중입니다. 아직 허용된 것이 아닙니다.', { 'data-student-decision-state': 'loading', role: 'status' }));
+    return root;
+  }
+  if (source.status === 'error') {
+    // 요청 실패는 서버의 거부 판정이 아니며, 허용도 아니다. 이전 판정은 남기지 않는다.
+    const message = isRecord(source.error) && readText(source.error.message) ? source.error.message : '서버가 오류 사유를 알려 주지 않았습니다.';
+    if (appLine) root.appendChild(make('p', appLine));
+    root.appendChild(make('p', '요청 실패: ' + message, { 'data-student-decision-state': 'error', role: 'alert' }));
+    root.appendChild(make('p', '이것은 서버의 거부 판정이 아니라 요청 자체가 실패한 것입니다. 허용된 것도 아니므로 접속은 허용되지 않은 상태로 다루세요.', { 'data-student-decision-note': 'request-failed' }));
+    return root;
+  }
+  if (source.status !== 'ok' || !isRecord(source.data)) {
+    root.appendChild(make('p', '확인 불가(unknown): 응답 형식을 확인할 수 없습니다. 허용되지 않음으로 다루세요.', { 'data-student-decision-state': 'unverified', role: 'alert' }));
+    return root;
+  }
+
+  const data = source.data;
+  const rawDecision = typeof data.decision === 'string' ? data.decision : null;
+  const known = rawDecision !== null && Object.prototype.hasOwnProperty.call(DECISION_TEXT, rawDecision);
+  const decision = known ? rawDecision : 'unknown';
+  const shownAppId = readText(data.appId) || appId;
+  if (shownAppId) root.appendChild(make('p', '앱: ' + shownAppId, { 'data-student-decision-app': shownAppId }));
+  const label = known
+    ? DECISION_TEXT[decision]
+    : '확인 불가(unknown) - 알 수 없는 판정값(' + String(rawDecision) + '), 허용되지 않음';
+  root.appendChild(make('p', '판정: ' + label, { 'data-student-decision-state': 'ok', 'data-student-decision-value': decision, role: 'status' }));
+  root.appendChild(make('p', '원래 값: ' + (known ? decision : 'unknown')));
+  root.appendChild(make('p', '이유: ' + (readText(data.reason) || '서버가 이유를 알려 주지 않았습니다.'), { 'data-student-decision-reason': 'true' }));
+  root.appendChild(make('p', '확인 시각: ' + formatTime(data.checkedAt), { 'data-student-decision-checked-at': 'true' }));
+  return root;
+}
 export function createStudentView() {
   return {
     // 매번 새 DOM 을 만들어 돌려주므로 이전 사용자·기기·세션 표시는 남지 않는다.
@@ -187,7 +248,7 @@ export function createStudentView() {
       const source = isRecord(input) ? input : {};
       return buildIdentityView({ me: source.me, devices: source.devices, sessions: source.sessions });
     },
-    renderDecision() { return '학생 구현 대기: 서버의 판정과 이유를 연결하세요.'; },
+    renderDecision(input) { return buildDecisionView(input); },
     renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
