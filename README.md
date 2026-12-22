@@ -2,6 +2,15 @@
 
 ## 단계 기록
 
+### 21단계 — 케셰브 실행 설명서와 구성도 (2026-12-22)
+
+- 목적: 회사 직원이 자기 로그인 상태, 업무 앱 접속 판정, 접속 기록과 보안 경보를 보는 보안 Agent 앱 **케셰브**(`on-client/`)를 다른 사람도 켤 수 있게 한다.
+- 기능: 보호 현황·업무 앱·보안 기록 세 메뉴. 학생이 만든 것은 `on-client/student/extension.mjs`의 표시 함수 여덟 개(13~20단계)이고, 서버·화면 틀·연결 코드는 제공된 것이다.
+- 구성: 브라우저 → 로컬 앱 서버(`on-client/src/server.mjs`) → 기존 접근 제어·XDR 서버 / CLCO AI 게이트웨이. 구성도와 파일별 설명은 [docs/STUDENT_RUNBOOK.md](docs/STUDENT_RUNBOOK.md)에 있다.
+- 지원 환경: Windows, Node.js 22~24(확인한 버전 24.19.0), 앱 시작 틀 0.2.22. `on-client`는 npm 의존성이 없어 `npm install`이 필요 없다.
+- 실행: `on-client` 폴더의 PowerShell에서 `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\start-alekov.ps1`을 실행하고 `http://127.0.0.1:5189/`를 연다. 끌 때는 `Ctrl+C`.
+- 미확인: 실제 계정 연결, 기존 서버의 실제 자료, 실제 AI 응답, 조치 집행, OSV 실제 조회는 확인하지 못했다. 기본 실행의 「연결 없음」과 `-Demo`의 예제 자료는 실제 연결 성공이 아니다.
+
 ### 12단계 — 탈환 작전실을 완성합니다 (2026-12-11)
 
 - 작동하는 기능: `public/recovery.html`(탈환 작전실)이 `GET /api/recovery`의 서버 요약(판정기 규칙 이름, 탐지 규칙, 복구 경로·정책 사본 지문, 가상 요청 실행 결과)과 이 브라우저가 직접 보낸 금지 요청의 실제 상태 코드를 한 표로 보여 준다. 표에는 단계·기대·실제·일치 여부·요청 ID·확인 시각이 있고 메모 본문·토큰·비밀값은 없다. 성공 문구를 미리 적어 두지 않고 응답이 없으면 「응답 없음」·불일치로 나온다. 같은 표를 명령으로도 만든다: `npm run matrix -- <배포 주소>`(결과 기록: `docs/MATRIX.md`). `step`은 12다.
