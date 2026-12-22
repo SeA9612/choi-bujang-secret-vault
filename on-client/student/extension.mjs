@@ -611,20 +611,63 @@ function buildAiConnectionView(input) {
   return root;
 }
 
-// ---------- 17단계: 선택한 사건의 AI 설명(기초) ----------
+// ---------- 18단계: 근거가 있는 AI 사건 설명 ----------
+const EXPLANATION_REJECT_GUIDES = {
+  ON_AI_INVALID_INPUT: '근거 부족: 이 기록에는 설명에 필요한 근거나 규칙이 없거나 확인할 수 없어 AI 설명을 만들 수 없습니다.',
+  ON_AI_INVALID_OUTPUT: '이 AI 설명은 쓸 수 없습니다. 근거가 틀리거나 빠졌거나, 비밀값이 들어 있거나, 이미 실행했다고 답하는 등 검증 기준에 맞지 않는 응답입니다. 내용은 표시하지 않습니다.',
+};
+
+// 성공 표식(data-student-explanation-event)은 검증을 통과한 설명에만 붙이고, 실패 화면에는 붙이지 않는다.
 function explanationFailure(root, error) {
-  root.appendChild(make('p', (error.code === 'CANCELLED' ? 'AI 설명 요청 취소됨: ' : 'AI 설명 실패: ') + error.message, { 'data-student-explanation-state': 'error', role: 'alert' }));
+  const cancelled = ['CANCELLED', 'REQUEST_CANCELLED', 'WB_CLCO_CANCELLED'].includes(error.code);
+  root.appendChild(make('p', (cancelled ? 'AI 설명 요청 취소됨: ' : 'AI 설명 실패: ') + error.message, { 'data-student-explanation-state': 'error', role: 'alert' }));
   root.appendChild(make('p', '오류 코드: ' + error.code));
-  root.appendChild(make('p', '보안 기록은 그대로입니다. 다시 요청하려면 「AI 설명 요청」 버튼을 직접 누르세요.'));
+  if (Object.prototype.hasOwnProperty.call(EXPLANATION_REJECT_GUIDES, error.code)) root.appendChild(make('p', EXPLANATION_REJECT_GUIDES[error.code]));
+  root.appendChild(make('p', '보안 기록은 그대로입니다. AI 가 실패해도 업무 앱 판정과 보안 기록은 계속 볼 수 있습니다. 다시 요청하려면 「AI 설명 요청」 버튼을 직접 누르세요.'));
   return root;
 }
 
+// 설명이 현재 사건의 근거와 맞는지 확인하고, 맞지 않으면 그 까닭을 돌려준다.
+function explanationProblem(event, data) {
+  if (!isRecord(data) || !readText(data.summary)) return '설명 응답의 형식을 확인할 수 없습니다.';
+  if (SECRET_PATTERN.test(data.summary)) return '설명에 비밀값으로 보이는 내용이 있습니다.';
+  if (data.executed !== false) return 'AI 가 조치를 이미 실행했다고 답했거나 실행 여부를 확인할 수 없습니다.';
+  if (data.requiresHumanConfirmation !== true) return '사람 확인이 필요하다는 표시가 없습니다.';
+  const known = new Set((Array.isArray(event.evidence) ? event.evidence : []).filter(isRecord).map((row) => row.id));
+  if (known.size === 0) return '이 기록에 근거가 없습니다(근거 부족).';
+  const cited = Array.isArray(data.evidenceIds) ? data.evidenceIds : [];
+  if (cited.some((id) => !known.has(id))) return '인용한 근거 ID 가 이 기록의 근거와 맞지 않습니다.';
+  if (new Set(cited).size !== cited.length || cited.length !== known.size) return '이 기록의 근거를 빠짐없이 한 번씩 인용하지 않았습니다.';
+  if (!Array.isArray(data.proposals)) return '조치 제안의 형식을 확인할 수 없습니다.';
+  const supported = Array.isArray(event.supportedActions) ? event.supportedActions : [];
+  for (const proposal of data.proposals) {
+    if (!isRecord(proposal) || !supported.includes(proposal.action)) return '원천이 지원하지 않는 조치를 제안했습니다.';
+    if (!readText(proposal.reason) || SECRET_PATTERN.test(proposal.reason)) return '조치 제안의 이유를 확인할 수 없습니다.';
+    if (!Array.isArray(proposal.evidenceIds) || proposal.evidenceIds.length === 0 || proposal.evidenceIds.some((id) => !known.has(id))) return '조치 제안의 근거가 이 기록과 맞지 않습니다.';
+  }
+  return null;
+}
+
+function explanationList(title, lines, emptyText, key) {
+  const section = make('section', null, { 'data-student-explanation-part': key, 'aria-label': title });
+  section.appendChild(make('h5', title));
+  if (lines.length === 0) section.appendChild(make('p', emptyText));
+  else {
+    const ul = make('ul');
+    for (const line of lines) ul.appendChild(make('li', line));
+    section.appendChild(ul);
+  }
+  return section;
+}
+
 function buildExplanationView(input) {
+  // 호출될 때마다 새 DOM 을 만들므로 다른 기록 선택·다시 불러오기 뒤 이전 설명은 남지 않는다.
   const source = isRecord(input) ? input : {};
   const event = isRecord(source.event) ? source.event : null;
   const explanation = isRecord(source.explanation) ? source.explanation : {};
   const root = make('div', null, { 'aria-label': '선택한 사건의 AI 설명' });
-  // 근거가 부족한 기록은 event 없이 오류만 전달되므로 오류를 먼저 확인한다.
+
+  // 근거가 부족한 기록은 제공 화면이 event 를 null 로 비우고 오류를 전달한다. 안내가 가려지지 않게 오류를 먼저 확인한다.
   if (explanation.status === 'error') return explanationFailure(root, safeError(explanation.error, 'AI 설명을 확인할 수 없습니다.'));
   if (explanation.status === 'loading') {
     root.appendChild(make('p', 'AI 설명 요청 중입니다. 아직 결과가 없습니다.', { 'data-student-explanation-state': 'loading', role: 'status' }));
@@ -634,12 +677,32 @@ function buildExplanationView(input) {
     root.appendChild(make('p', '보안 기록에서 기록을 먼저 고르세요. 아직 AI 설명을 요청하지 않았습니다.', { 'data-student-explanation-state': 'idle', role: 'status' }));
     return root;
   }
-  const data = isRecord(explanation.data) ? explanation.data : {};
-  if (!readText(event.id) || !readText(data.summary)) return explanationFailure(root, { code: 'ON_AI_INVALID_OUTPUT', message: '설명 응답의 형식을 확인할 수 없어 이 설명을 쓸 수 없습니다.' });
+  const data = explanation.data;
+  const problem = readText(event.id) ? explanationProblem(event, data) : '사건 ID 를 확인할 수 없습니다.';
+  if (problem) return explanationFailure(root, { code: 'ON_AI_INVALID_OUTPUT', message: problem });
+
   root.setAttribute('data-student-explanation-event', event.id);
+  root.appendChild(make('h4', 'AI 설명(참고용)'));
   root.appendChild(make('p', '사건 ID: ' + event.id));
-  root.appendChild(make('p', 'AI 설명(참고용): ' + data.summary));
+  root.appendChild(make('p', '연결 상태: ' + modeText(explanation.mode || 'unknown')));
   root.appendChild(make('p', '설명 확인 시각: ' + formatTime(source.checkedAt)));
+  root.appendChild(make('p', data.summary, { 'data-student-explanation-summary': 'true' }));
+  root.appendChild(make('p', '이 요약은 AI 의 해석입니다. 사실 판단은 아래 근거와 원천이 알려 준 상태로 하세요.'));
+
+  const evidenceText = new Map(event.evidence.filter(isRecord).map((row) => [row.id, row.text]));
+  root.appendChild(explanationList('인용한 근거', data.evidenceIds.map((id) => id + ' — ' + evidenceText.get(id)), '인용한 근거가 없습니다.', 'evidence'));
+  const rules = (Array.isArray(event.rules) ? event.rules : []).filter(isRecord);
+  root.appendChild(explanationList('규칙', rules.map((rule) => rule.id + ' — ' + rule.text), '적용된 규칙이 없습니다.', 'rules'));
+
+  const state = isRecord(event.state) ? event.state : {};
+  const states = [['접속', accessInfo(state.access)], ['세션', statusInfo(SESSION_STATUS_TEXT, state.session)], ['기기', statusInfo(DEVICE_STATUS_TEXT, state.device)]];
+  root.appendChild(explanationList('현재 상태', states.map(([name, info]) => name + ': ' + info.text), '', 'state'));
+  root.appendChild(explanationList('확인할 수 없는 상태', states.filter(([, info]) => info.raw === 'unknown').map(([name]) => name + ': 확인 불가(unknown)'), '없음', 'unknown-state'));
+
+  const noProposal = Array.isArray(event.supportedActions) && event.supportedActions.length > 0
+    ? 'AI 가 이 기록에 제안한 조치가 없습니다.' : '원천이 지원하는 조치가 없어 제안이 없습니다(정상).';
+  root.appendChild(explanationList('조치 제안', data.proposals.map((p) => p.action + ' — 이유: ' + p.reason + ' (근거 ' + p.evidenceIds.join(', ') + ') — 사람 확인이 필요하며 아직 실행되지 않았습니다.'), noProposal, 'proposals'));
+  root.appendChild(make('p', 'AI 는 어떤 조치도 실행하지 않았습니다.' + (data.proposals.length > 0 ? ' 제안은 사람이 대상과 조치를 확인해야 실행할 수 있습니다.' : '')));
   return root;
 }
 
