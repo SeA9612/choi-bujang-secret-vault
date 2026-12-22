@@ -183,10 +183,10 @@ function buildIdentityView({ me, devices, sessions }) {
 
 // ---------- 14단계: 업무 앱 접속 판정 ----------
 const DECISION_TEXT = {
-  allow: '허용(allow)',
-  deny: '거부(deny)',
-  challenge: '추가 확인 필요(challenge) - 이 앱이 확인 절차를 대신하지 않습니다',
-  unknown: '확인 불가(unknown) - 허용되지 않음',
+  allow: '접근 허용(allow) - 정책상 허용이며 실제 앱 접속 성공을 보장하지 않습니다',
+  deny: '접근 거부(deny)',
+  challenge: '추가 인증 또는 확인 필요(challenge) - 이 앱이 추가 인증·확인 절차를 대신 수행하지 않습니다',
+  unknown: '판정 확인 불가(unknown) - 허용되지 않음',
 };
 
 function formatTime(value) {
